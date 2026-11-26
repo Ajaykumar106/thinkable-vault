@@ -355,12 +355,14 @@ const requestHandler = async (req, res) => {
 
   // ── Device Pairing Info ──
   if (p === '/api/info') {
+    if (db.pingCloud) await db.pingCloud();
     res.writeHead(200, { 'Content-Type': 'application/json' });
     return res.end(JSON.stringify({
       ip: getPreferredIP(),
       allIps: getAllIPs(),
       port: PORT,
-      cloudDatabase: db.isCloudConnected()
+      cloudDatabase: db.isCloudConnected(),
+      cloudError: db.getLastCloudError ? db.getLastCloudError() : null
     }));
   }
 
@@ -831,6 +833,22 @@ function computeCreditScore(user, agreements = []) {
     await db.updateUserUpi(user.id, upiId, qrCode);
     res.writeHead(200, { 'Content-Type': 'application/json' });
     return res.end(JSON.stringify({ ok: true, upiId, qrCode }));
+  }
+
+  // POST /api/users/profile (Update personal details: name, phone, city, upi, qr)
+  if (p === '/api/users/profile' && req.method === 'POST') {
+    const token = getBearerToken(req);
+    const user = await getUserByToken(token);
+    if (!user) {
+      res.writeHead(401, { 'Content-Type': 'application/json' });
+      return res.end(JSON.stringify({ ok: false, error: 'Unauthorized' }));
+    }
+    const body = await readBody(req);
+    await db.updateUserProfile(user.id, body || {});
+    const updated = (await db.getUserById(user.id)) || user;
+    const { salt: _, hash: __, pinSalt: ___, pinHash: ____, ...safeUser } = updated;
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    return res.end(JSON.stringify({ ok: true, user: safeUser }));
   }
 
   // ── Contacts API (Saved Counterparties Directory) ──

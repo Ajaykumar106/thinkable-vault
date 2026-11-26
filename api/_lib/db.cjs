@@ -78,12 +78,14 @@ function normalizeVaultId(val) {
 }
 
 let isCloudConnected = Boolean(NEON_CONN_STRING && NEON_ENDPOINT);
+let lastCloudError = null;
 
 async function queryNeon(queryText) {
   const endpoint = process.env.NEON_ENDPOINT || NEON_ENDPOINT;
   const connString = process.env.NEON_CONNECTION_STRING || process.env.DATABASE_URL || NEON_CONN_STRING;
   if (!endpoint || !connString) {
     isCloudConnected = false;
+    lastCloudError = 'Missing NEON_CONNECTION_STRING';
     return null;
   }
   try {
@@ -95,15 +97,22 @@ async function queryNeon(queryText) {
       },
       body: JSON.stringify({ query: queryText })
     });
-    const data = await res.json();
-    if (data.message && data.code) {
-      console.warn('[Neon DB Warning]', data.message);
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || data.message || data.error) {
+      const errMsg = data.message || data.error || `HTTP ${res.status}`;
+      console.warn('[Neon DB Warning]', errMsg);
+      lastCloudError = errMsg;
+      if (String(errMsg).toLowerCase().includes('authentication failed') || res.status === 401 || res.status === 403) {
+        isCloudConnected = false;
+      }
       return null;
     }
+    lastCloudError = null;
     isCloudConnected = true;
     return data.rows || [];
   } catch (err) {
     isCloudConnected = false;
+    lastCloudError = err.message || 'Network error';
     return null;
   }
 }
@@ -185,6 +194,11 @@ function rowToUser(r) {
 
 const db = {
   isCloudConnected: () => isCloudConnected,
+  getLastCloudError: () => lastCloudError,
+  async pingCloud() {
+    const rows = await queryNeon('SELECT 1 AS ok;');
+    return Boolean(rows);
+  },
 
   async init() {
     console.log('⚡ Initializing Thinkable Vault Database Engine...');
@@ -299,6 +313,36 @@ const db = {
       }
     }
     return u;
+  },
+
+  async updateUserProfile(userId, fields = {}) {
+    const cleanPhone = fields.phone !== undefined ? String(fields.phone).trim() : undefined;
+    const cleanCity = fields.city !== undefined ? String(fields.city).trim() : undefined;
+    const cleanName = fields.fullName !== undefined ? String(fields.fullName).trim() : undefined;
+    const cleanUpi = fields.upiId !== undefined ? String(fields.upiId).trim() : undefined;
+    const cleanQr = fields.qrCode !== undefined ? String(fields.qrCode).trim() : undefined;
+
+    const local = loadLocal(AUTH_FILE, []);
+    const u = local.find(x => x.id === userId);
+    if (u) {
+      if (cleanPhone !== undefined) u.phone = cleanPhone;
+      if (cleanCity !== undefined) u.city = cleanCity;
+      if (cleanName) u.fullName = cleanName;
+      if (cleanUpi !== undefined) u.upiId = cleanUpi;
+      if (cleanQr) u.qrCode = cleanQr;
+      saveLocal(AUTH_FILE, local);
+    }
+
+    if (isCloudConnected) {
+      const sets = ['updated_at = NOW()'];
+      if (cleanPhone !== undefined) sets.push(`phone = ${escapeSql(cleanPhone)}`);
+      if (cleanCity !== undefined) sets.push(`city = ${escapeSql(cleanCity)}`);
+      if (cleanName) sets.push(`full_name = ${escapeSql(cleanName)}`);
+      if (cleanUpi !== undefined) sets.push(`upi_id = ${escapeSql(cleanUpi)}`);
+      if (cleanQr) sets.push(`qr_code = ${escapeSql(cleanQr)}`);
+      await queryNeon(`UPDATE users SET ${sets.join(', ')} WHERE id = ${escapeSql(userId)};`);
+    }
+    return true;
   },
 
   async updateUserUpi(userId, upiId, qrCode = '') {
