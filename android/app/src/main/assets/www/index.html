@@ -235,6 +235,7 @@
     padding: 5px 8px;
     font-size: 11px;
   }
+  #btnOpenNew { display: none !important; }
   .kpi-grid {
     grid-template-columns: 1fr 1fr;
     gap: 6px;
@@ -650,7 +651,13 @@ button.btn-whatsapp {
   background: linear-gradient(135deg, #25D366 0%, #128C7E 100%);
   color: #fff; border-color: transparent;
 }
-button.btn-sm { padding: 5px 11px; font-size: 12px; border-radius: 6px; }
+button.btn-sm, label.btn-sm {
+  padding: 5px 11px; font-size: 12px; border-radius: 6px;
+  border: 1px solid var(--border); background: var(--paper); color: var(--tx);
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  font-weight: 600; text-transform: none; letter-spacing: normal; cursor: pointer;
+}
+label.btn-sm:hover { background: var(--pill); border-color: var(--tx-faint); }
 button.full { width: 100%; }
 button.btn-danger { color: var(--err); border-color: var(--err-border); background: var(--err-bg); }
 
@@ -2630,6 +2637,8 @@ function initSSE() {
       if (lp) lp.title = 'Neon Serverless PostgreSQL Live · Singapore Region (AWS ap-southeast-1)';
     }
   }).catch(() => {});
+
+  if (location.hostname.includes('vercel.app')) return;
 
   try {
     const sseUrl = apiUrl(authToken ? `/api/events?token=${encodeURIComponent(authToken)}` : '/api/events');
