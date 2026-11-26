@@ -53,6 +53,52 @@ function hashPassword(password, salt = crypto.randomBytes(16).toString('hex')) {
   const hash = crypto.pbkdf2Sync(password, salt, 1000, 64, 'sha512').toString('hex');
   return { salt, hash };
 }
+
+/** Deterministic 5-digit Vault ID derived from normalized email so repeat logins stay consistent even across cold starts. */
+function deterministicVaultId(email) {
+  if (!email) return 'VID-' + Math.floor(10000 + Math.random() * 90000);
+  const hash = crypto.createHash('sha256').update(String(email).trim().toLowerCase()).digest();
+  return 'VID-' + (10000 + (hash.readUInt32BE(0) % 90000));
+}
+
+async function assignUniqueVaultId(email) {
+  let vaultId = deterministicVaultId(email);
+  let tries = 0;
+  while ((await db.getUserByVaultId(vaultId)) && tries < 10) {
+    vaultId = 'VID-' + Math.floor(10000 + Math.random() * 90000);
+    tries++;
+  }
+  return vaultId;
+}
+
+function matchVid(v1, v2) {
+  if (!v1 || !v2) return false;
+  const s1 = String(v1).trim().toUpperCase();
+  const s2 = String(v2).trim().toUpperCase();
+  if (s1 === s2) return true;
+  const d1 = s1.replace(/[^0-9]/g, '');
+  const d2 = s2.replace(/[^0-9]/g, '');
+  return Boolean(d1 && d2 && d1 === d2);
+}
+
+function filterAgreementsForUser(list, user) {
+  if (!user) return [];
+  const uName = (user.fullName || '').toLowerCase();
+  const uUser = (user.username || '').toLowerCase();
+  const uEmail = (user.email || '').toLowerCase();
+  const uVaultId = (user.vaultId || '').toUpperCase();
+  return list.filter(a => {
+    const pA = (a.partyA || '').toLowerCase();
+    const pB = (a.partyB || '').toLowerCase();
+    const pAEmail = (a.partyAEmail || '').toLowerCase();
+    const pBEmail = (a.partyBEmail || '').toLowerCase();
+    return a.creatorId === user.id || a.createdBy === user.username ||
+           matchVid(a.partyAVaultId, uVaultId) || matchVid(a.partyBVaultId, uVaultId) ||
+           (uEmail && (pAEmail === uEmail || pBEmail === uEmail)) ||
+           (uName && (pA.includes(uName) || pB.includes(uName))) ||
+           (uUser && (pA.includes(uUser) || pB.includes(uUser)));
+  });
+}
 function verifyPassword(password, salt, storedHash) {
   const hash = crypto.pbkdf2Sync(password, salt, 1000, 64, 'sha512').toString('hex');
   return hash === storedHash;
@@ -296,7 +342,8 @@ const requestHandler = async (req, res) => {
       try {
         const token = getBearerToken(req);
         const user = await getUserByToken(token);
-        const agreements = await db.getAgreements();
+        const rawAgreements = await db.getAgreements();
+        const agreements = user ? filterAgreementsForUser(rawAgreements, user) : [];
         const users = await db.getUsers();
         const activity = await db.getAuditLogs(50);
         res.writeHead(200, { 'Content-Type': 'application/json' });
@@ -336,23 +383,7 @@ const requestHandler = async (req, res) => {
       const user = await getUserByToken(token);
       let list = await db.getAgreements();
       if (user && !u.searchParams.get('all')) {
-        const uName = (user.fullName || '').toLowerCase();
-        const uUser = (user.username || '').toLowerCase();
-        const uEmail = (user.email || '').toLowerCase();
-        const uVaultId = (user.vaultId || '').toLowerCase();
-        list = list.filter(a => {
-          const pA = (a.partyA || '').toLowerCase();
-          const pB = (a.partyB || '').toLowerCase();
-          const pAEmail = (a.partyAEmail || '').toLowerCase();
-          const pBEmail = (a.partyBEmail || '').toLowerCase();
-          const pAVaultId = (a.partyAVaultId || '').toLowerCase();
-          const pBVaultId = (a.partyBVaultId || '').toLowerCase();
-          return a.creatorId === user.id || a.createdBy === user.username ||
-                 (uVaultId && (pAVaultId === uVaultId || pBVaultId === uVaultId)) ||
-                 (uEmail && (pAEmail === uEmail || pBEmail === uEmail)) ||
-                 pA.includes(uName) || pA.includes(uUser) ||
-                 pB.includes(uName) || pB.includes(uUser);
-        });
+        list = filterAgreementsForUser(list, user);
       }
       const users = await db.getUsers();
       const activity = await db.getAuditLogs(50);
@@ -417,7 +448,7 @@ const requestHandler = async (req, res) => {
       pinData = hashPassword(pin);
     }
 
-    const vaultId = 'VID-' + Math.floor(10000 + Math.random() * 90000);
+    const vaultId = await assignUniqueVaultId(email);
     const newUser = {
       id: 'u_' + Date.now().toString(36) + crypto.randomBytes(3).toString('hex'),
       vaultId,
@@ -515,12 +546,7 @@ const requestHandler = async (req, res) => {
           tries++;
         }
 
-        let vaultId = 'VID-' + Math.floor(10000 + Math.random() * 90000);
-        tries = 0;
-        while ((await db.getUserByVaultId(vaultId)) && tries < 10) {
-          vaultId = 'VID-' + Math.floor(10000 + Math.random() * 90000);
-          tries++;
-        }
+        const vaultId = await assignUniqueVaultId(email);
 
         const { salt, hash } = hashPassword(crypto.randomBytes(16).toString('hex'));
         user = {
@@ -811,35 +837,7 @@ function computeCreditScore(user, agreements = []) {
         res.writeHead(200, { 'Content-Type': 'application/json' });
         return res.end(JSON.stringify([]));
       }
-      let list = await db.getAgreements();
-      const uName = (user.fullName || '').toLowerCase();
-      const uUser = (user.username || '').toLowerCase();
-      const uEmail = (user.email || '').toLowerCase();
-      const uVaultId = (user.vaultId || '').toUpperCase();
-
-      const matchVid = (v1, v2) => {
-        if (!v1 || !v2) return false;
-        const s1 = String(v1).trim().toUpperCase();
-        const s2 = String(v2).trim().toUpperCase();
-        if (s1 === s2) return true;
-        const d1 = s1.replace(/[^0-9]/g, '');
-        const d2 = s2.replace(/[^0-9]/g, '');
-        return Boolean(d1 && d2 && d1 === d2);
-      };
-
-      list = list.filter(a => {
-        const pA = (a.partyA || '').toLowerCase();
-        const pB = (a.partyB || '').toLowerCase();
-        const pAEmail = (a.partyAEmail || '').toLowerCase();
-        const pBEmail = (a.partyBEmail || '').toLowerCase();
-        const pAVaultId = (a.partyAVaultId || '');
-        const pBVaultId = (a.partyBVaultId || '');
-        return a.creatorId === user.id || a.createdBy === user.username ||
-               matchVid(pAVaultId, uVaultId) || matchVid(pBVaultId, uVaultId) ||
-               (uEmail && (pAEmail === uEmail || pBEmail === uEmail)) ||
-               pA.includes(uName) || pA.includes(uUser) ||
-               pB.includes(uName) || pB.includes(uUser);
-      });
+      const list = filterAgreementsForUser(await db.getAgreements(), user);
       res.writeHead(200, { 'Content-Type': 'application/json' });
       return res.end(JSON.stringify(list));
     }

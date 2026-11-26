@@ -487,10 +487,11 @@ const db = {
 
   /* ── User Contacts Operations (Saved Counterparties Directory) ── */
   async getUserContacts(userId) {
+    let list = [];
     if (isCloudConnected) {
       const rows = await queryNeon(`SELECT * FROM user_contacts WHERE user_id = ${escapeSql(userId)} ORDER BY created_at DESC;`);
       if (rows) {
-        return rows.map(r => ({
+        list = rows.map(r => ({
           id: r.id,
           userId: r.user_id,
           name: r.contact_name,
@@ -500,19 +501,29 @@ const db = {
           createdAt: r.created_at ? new Date(r.created_at).getTime() : Date.now()
         }));
       }
+    } else {
+      list = loadLocal(CONTACTS_FILE, []).filter(c => c.userId === userId);
     }
-    const local = loadLocal(CONTACTS_FILE, []);
-    return local.filter(c => c.userId === userId);
+    const seen = new Set();
+    return list.filter(c => {
+      const key = (c.vaultId || c.email || c.id || '').toUpperCase();
+      if (!key || seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
   },
 
   async saveUserContact(userId, contact) {
-    const id = contact.id || ('cnt_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6));
+    const cleanVid = normalizeVaultId(contact.vaultId || '');
+    const cleanEmail = (contact.email || '').trim().toLowerCase();
+    const stableKey = (cleanVid || cleanEmail || Date.now().toString(36)).replace(/[^a-zA-Z0-9_-]/g, '');
+    const id = contact.id || `cnt_${userId}_${stableKey}`;
     const clean = {
       id,
       userId,
       name: (contact.name || '').trim(),
-      vaultId: (contact.vaultId || '').trim().toUpperCase(),
-      email: (contact.email || '').trim().toLowerCase(),
+      vaultId: cleanVid,
+      email: cleanEmail,
       upi: (contact.upi || '').trim(),
       createdAt: Date.now()
     };
@@ -526,11 +537,15 @@ const db = {
     saveLocal(CONTACTS_FILE, local);
 
     if (isCloudConnected) {
+      if (clean.vaultId) {
+        await queryNeon(`DELETE FROM user_contacts WHERE user_id = ${escapeSql(clean.userId)} AND UPPER(contact_vault_id) = ${escapeSql(clean.vaultId)} AND id <> ${escapeSql(clean.id)};`);
+      }
       await queryNeon(`
         INSERT INTO user_contacts (id, user_id, contact_name, contact_vault_id, contact_email, contact_upi)
         VALUES (${escapeSql(clean.id)}, ${escapeSql(clean.userId)}, ${escapeSql(clean.name)}, ${escapeSql(clean.vaultId)}, ${escapeSql(clean.email)}, ${escapeSql(clean.upi)})
         ON CONFLICT (id) DO UPDATE SET
           contact_name = EXCLUDED.contact_name,
+          contact_vault_id = EXCLUDED.contact_vault_id,
           contact_email = EXCLUDED.contact_email,
           contact_upi = EXCLUDED.contact_upi;
       `);
