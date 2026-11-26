@@ -99,6 +99,35 @@ function filterAgreementsForUser(list, user) {
            (uUser && (pA.includes(uUser) || pB.includes(uUser)));
   });
 }
+const FREE_MONTHLY_LIMIT = 10;
+
+function computeMonthlyQuota(user, agreements = []) {
+  if (!user) return { plan: 'free', month: new Date().toISOString().slice(0, 7), limit: FREE_MONTHLY_LIMIT, used: 0, remaining: FREE_MONTHLY_LIMIT };
+  const now = new Date();
+  const ym = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+  const uVaultId = (user.vaultId || '').toUpperCase();
+  const uEmail = (user.email || '').toLowerCase();
+  const used = agreements.filter(a => {
+    if (!a || !a.created) return false;
+    const d = new Date(Number(a.created));
+    const aYm = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+    if (aYm !== ym) return false;
+    return a.creatorId === user.id ||
+           (user.username && a.createdBy === user.username) ||
+           (uVaultId && matchVid(a.partyAVaultId, uVaultId)) ||
+           (uEmail && a.partyAEmail && a.partyAEmail.toLowerCase() === uEmail);
+  }).length;
+  const plan = user.plan || 'free';
+  const limit = plan === 'pro' ? null : FREE_MONTHLY_LIMIT;
+  return {
+    plan,
+    month: ym,
+    limit,
+    used,
+    remaining: limit === null ? null : Math.max(0, limit - used)
+  };
+}
+
 function verifyPassword(password, salt, storedHash) {
   const hash = crypto.pbkdf2Sync(password, salt, 1000, 64, 'sha512').toString('hex');
   return hash === storedHash;
@@ -760,8 +789,22 @@ function computeCreditScore(user, agreements = []) {
       return res.end(JSON.stringify({ ok: false, error: 'Session expired or invalid.' }));
     }
     const { salt: _, hash: __, pinSalt: ___, pinHash: ____, ...safeUser } = user;
+    const quota = computeMonthlyQuota(user, await db.getAgreements());
     res.writeHead(200, { 'Content-Type': 'application/json' });
-    return res.end(JSON.stringify({ ok: true, user: safeUser }));
+    return res.end(JSON.stringify({ ok: true, user: safeUser, quota }));
+  }
+
+  // GET /api/account/quota
+  if (p === '/api/account/quota' && req.method === 'GET') {
+    const token = getBearerToken(req);
+    const user = await getUserByToken(token);
+    if (!user) {
+      res.writeHead(401, { 'Content-Type': 'application/json' });
+      return res.end(JSON.stringify({ ok: false, error: 'Unauthorized' }));
+    }
+    const quota = computeMonthlyQuota(user, await db.getAgreements());
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    return res.end(JSON.stringify({ ok: true, quota }));
   }
 
   // POST /api/auth/logout
@@ -896,6 +939,18 @@ function computeCreditScore(user, agreements = []) {
       ).digest('hex').toUpperCase();
 
       const existing = await db.getAgreementById(body.id);
+      if (!existing && user && (user.plan || 'free') !== 'pro') {
+        const quota = computeMonthlyQuota(user, await db.getAgreements());
+        if (quota.used >= FREE_MONTHLY_LIMIT) {
+          res.writeHead(402, { 'Content-Type': 'application/json' });
+          return res.end(JSON.stringify({
+            ok: false,
+            code: 'MONTHLY_LIMIT_REACHED',
+            quota,
+            error: `Monthly free limit reached (${quota.used}/${FREE_MONTHLY_LIMIT} new contracts this month). Upgrade to Pro for unlimited agreements.`
+          }));
+        }
+      }
       await db.saveAgreement(body);
 
       // Automated Transactional Email Dispatcher (Non-blocking Queue)
@@ -968,8 +1023,9 @@ function computeCreditScore(user, agreements = []) {
 
       broadcast('agreement', body);
       await db.logAudit('save_agreement', body.partyA, body.partyAVaultId, body.id, { amount: body.amount, type: body.type }, clientIp);
+      const quota = user ? computeMonthlyQuota(user, await db.getAgreements()) : null;
       res.writeHead(200, { 'Content-Type': 'application/json' });
-      return res.end(JSON.stringify({ ok: true, agreement: body, sha256Digest: body.sha256Digest }));
+      return res.end(JSON.stringify({ ok: true, agreement: body, sha256Digest: body.sha256Digest, quota }));
     }
   }
 

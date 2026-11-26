@@ -4,31 +4,36 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Privacy Policy · Thinkable Vault</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
   :root {
-    --bg: #090a0f;
-    --paper: #12151e;
-    --border: #232838;
-    --text: #e2e8f0;
-    --muted: #94a3b8;
-    --brand: #4f46e5;
+    --bg: #fafafa;
+    --paper: #ffffff;
+    --border: #e4e4e7;
+    --text: #09090b;
+    --muted: #52525b;
+    --brand: #2563eb;
   }
-  @media (prefers-color-scheme: light) {
+  @media (prefers-color-scheme: dark) {
     :root {
-      --bg: #f8fafc;
-      --paper: #ffffff;
-      --border: #e2e8f0;
-      --text: #0f172a;
-      --muted: #64748b;
+      --bg: #09090b;
+      --paper: #111113;
+      --border: #27272a;
+      --text: #fafafa;
+      --muted: #a1a1aa;
+      --brand: #3b82f6;
     }
   }
   body {
-    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    font-family: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
     background: var(--bg);
     color: var(--text);
     margin: 0;
-    padding: 24px 16px;
-    line-height: 1.6;
+    padding: 28px 16px;
+    line-height: 1.65;
+    -webkit-font-smoothing: antialiased;
   }
   .container {
     max-width: 760px;
@@ -37,47 +42,58 @@
     border: 1px solid var(--border);
     border-radius: 14px;
     padding: 32px 28px;
-    box-shadow: 0 10px 30px rgba(0,0,0,0.06);
   }
-  h1 { font-size: 24px; font-weight: 800; margin-top: 0; margin-bottom: 8px; }
-  h2 { font-size: 17px; font-weight: 700; margin-top: 28px; border-bottom: 1px solid var(--border); padding-bottom: 6px; }
+  .back-link {
+    display: inline-block;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--muted);
+    text-decoration: none;
+    margin-bottom: 16px;
+  }
+  .back-link:hover { color: var(--text); }
+  h1 { font-size: 24px; font-weight: 700; letter-spacing: -0.025em; margin: 0 0 6px; }
+  h2 { font-size: 16px; font-weight: 700; margin-top: 26px; border-bottom: 1px solid var(--border); padding-bottom: 6px; }
   p, li { font-size: 14px; color: var(--text); }
   .muted { color: var(--muted); font-size: 13px; }
-  .badge { display: inline-block; padding: 4px 10px; background: rgba(79, 70, 229, 0.1); color: var(--brand); border-radius: 99px; font-size: 12px; font-weight: 700; }
+  .kicker { font-size: 11.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--brand); margin-bottom: 6px; }
   a { color: var(--brand); text-decoration: none; }
 </style>
 </head>
 <body>
 <div class="container">
-  <div class="badge">Google Play Store &amp; Legal Compliance</div>
-  <h1>Privacy Policy for Thinkable Vault</h1>
-  <div class="muted">Effective Date: November 9, 2026 · Governed by Digital Personal Data Protection Act, 2023 &amp; IT Act, 2000</div>
+  <a href="/" class="back-link">&larr; Back to Thinkable Vault</a>
+  <div class="kicker">DPDP Act 2023 &amp; IT Act 2000 Compliant</div>
+  <h1>Privacy Policy</h1>
+  <div class="muted">Effective Date: November 2026 &middot; Applies to Thinkable Agreement Vault Web &amp; Android App</div>
 
-  <h2>1. Overview &amp; Custodian Role</h2>
-  <p>Thinkable Vault ("we", "our", or "the Platform") operates as a decentralized digital custodian for bilateral legal contracts, mutual loan promissory notes, and freelance working agreements (SOW). We provide cryptographic timestamping, SHA-256 document hashing, and Section 65B electronic record certificates under Indian Evidence law.</p>
+  <h2>1. Purpose &amp; Daily Digital Ledger</h2>
+  <p>Thinkable Vault ("we", "our", "the Platform") serves as a secure digital record book for individuals, merchants, and freelancers across India. Users record daily personal loans, shop credit, and client work agreements alongside verifiable two-party digital proof.</p>
 
   <h2>2. Information We Collect</h2>
   <ul>
-    <li><b>Account Identifiers:</b> Full legal name, verified email address, chosen username, and system-generated Unique Vault ID (e.g. VID-XXXXX).</li>
-    <li><b>Optional UPI Virtual Private Address (VPA):</b> If you configure a recipient UPI handle (e.g. name@okhdfcbank or mobile@paytm), it is stored exclusively to generate 1-tap peer-to-peer payment deep links for your counterparties. <b>We never request, handle, or store bank account passwords, UPI MPINs, or payment card details.</b></li>
-    <li><b>Agreement Instrument Metadata:</b> Party names, disbursement dates, maturity dates, agreed deliverables, payment milestones, drawn digital signatures, and 12-digit UPI transaction reference (UTR) numbers entered by users.</li>
-    <li><b>Cryptographic Audit Logs:</b> Timestamps, IP addresses at the time of remote electronic signing, and SHA-256 document hashes generated to certify non-repudiation.</li>
+    <li><b>Account Identity:</b> Your full legal name, verified email address (including via Google Sign-In), optional mobile number for direct WhatsApp sharing, and your permanent 5-digit Vault ID (<code>VID-XXXXX</code>).</li>
+    <li><b>Optional UPI Handle &amp; QR:</b> If you save your UPI ID or QR image to receive repayments, it is used solely to launch direct bank-to-bank UPI links on your counterparty's phone. <b>We never ask for, process, or store bank passwords, UPI PINs, OTPs, or card numbers.</b></li>
+    <li><b>Agreement &amp; Proof Records:</b> Parties involved, principal/contract amount, repayment or milestone dates, handwritten canvas signatures, and user-entered 12-digit UPI UTR references.</li>
+    <li><b>Evidentiary Audit Metadata:</b> UTC timestamps, IP addresses at signing time, and SHA-256 document digests generated to prevent post-signing tampering.</li>
   </ul>
 
-  <h2>3. How Payment Data &amp; UPI Deep Linking Operates</h2>
-  <p>Thinkable Vault is <b>not a payment aggregator or non-banking financial company (NBFC)</b>. All payments occur directly between users using National Payments Corporation of India (NPCI) standard UPI URI deep links launched inside registered banking and UPI apps (such as Google Pay, PhonePe, Paytm, or BHIM). No funds pass through our bank accounts.</p>
+  <h2>3. Direct Peer-to-Peer Payments (Zero Escrow)</h2>
+  <p>Thinkable Vault is strictly a record-keeping and electronic agreement platform. We are <b>not a bank, NBFC, or payment aggregator</b>. All money transfers happen directly between user bank accounts through NPCI-approved UPI apps (Google Pay, PhonePe, Paytm, BHIM) or cash at 0% platform commission.</p>
 
-  <h2>4. Section 65B Statutory Electronic Custody</h2>
-  <p>In accordance with Section 65B of the Indian Evidence Act, 1872 (and Section 63 of the Bharatiya Sakshya Adhiniyam, 2023), electronic records created on Thinkable Vault are maintained on tamper-evident cloud infrastructure (Neon Serverless PostgreSQL with SSL encryption in transit and AES-256 at rest) to enable automated evidentiary certification in Indian judicial and arbitration proceedings.</p>
+  <h2>4. Email &amp; WhatsApp Sharing</h2>
+  <p>When an agreement is created, signed, or settled, automated notifications can be sent to registered party emails, and you can tap to open WhatsApp directly with the counterparty's number to share verification links or payment receipts. We never sell or share your contacts or phone numbers with advertisers.</p>
 
-  <h2>5. Data Retention &amp; User Rights</h2>
-  <p>Users may request deletion of their draft agreements at any time. Once both parties have digitally signed and executed a legal agreement, cryptographic digests and transaction references are retained in the vault ledger to protect legal admissibility for both parties.</p>
+  <h2>5. Electronic Custody Under Indian Law</h2>
+  <p>Records are encrypted in transit (HTTPS/TLS) and stored on PostgreSQL cloud infrastructure with tamper-evident SHA-256 checksums to support admissibility under Section 65B of the Indian Evidence Act, 1872 and Section 63 of the Bharatiya Sakshya Adhiniyam, 2023.</p>
 
-  <h2>6. Contact &amp; Grievance Officer</h2>
-  <p>In compliance with the Information Technology (Intermediary Guidelines and Digital Media Ethics Code) Rules, 2021:</p>
+  <h2>6. Account Controls &amp; Deletion</h2>
+  <p>You can update your profile or delete unsigned drafts at any time. Once both parties have signed a binding contract, cryptographic digests and transaction records are preserved for both parties' mutual legal protection.</p>
+
+  <h2>7. Grievance &amp; Support</h2>
   <p class="muted">
-    <b>Custodian &amp; Grievance Office:</b> Thinkable Vault Cryptographic Trust Services<br>
-    <b>Email:</b> legal@thinkable.vault · <b>Support:</b> support@thinkable.vault
+    <b>Thinkable Vault Trust &amp; Compliance</b><br>
+    Email: <a href="mailto:support@thinkable.vault">support@thinkable.vault</a>
   </p>
 </div>
 </body>

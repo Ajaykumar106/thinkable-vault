@@ -1575,6 +1575,108 @@ try {
 } catch {}
 
 let activeProfile = currentUser ? currentUser.fullName : 'Guest User';
+let currentMonthlyQuota = { plan: 'free', limit: 10, used: 0, remaining: 10 };
+
+function getMonthlyUsage() {
+  const now = new Date();
+  const ym = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+  const uVid = (currentUser?.vaultId || '').toUpperCase();
+  const uEmail = (currentUser?.email || '').toLowerCase();
+  const localUsed = list.filter(a => {
+    if (!a || !a.created) return false;
+    const d = new Date(Number(a.created));
+    const aYm = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+    if (aYm !== ym) return false;
+    if (!currentUser) return true;
+    return a.creatorId === currentUser.id ||
+           (uVid && matchVid(a.partyAVaultId, uVid)) ||
+           (uEmail && a.partyAEmail && a.partyAEmail.toLowerCase() === uEmail);
+  }).length;
+  const used = Math.max(Number(currentMonthlyQuota?.used || 0), localUsed);
+  const limit = (currentMonthlyQuota && currentMonthlyQuota.limit === null) ? null : 10;
+  return {
+    plan: currentMonthlyQuota?.plan || 'free',
+    limit,
+    used,
+    remaining: limit === null ? null : Math.max(0, limit - used)
+  };
+}
+
+function formatIndiaWaPhone(rawPhone) {
+  const digits = String(rawPhone || '').replace(/[^0-9]/g, '');
+  if (!digits) return '';
+  if (digits.length === 10) return '91' + digits;
+  if (digits.length === 11 && digits.startsWith('0')) return '91' + digits.slice(1);
+  return digits;
+}
+
+function openWhatsAppChat(phone, message) {
+  const cleanPhone = formatIndiaWaPhone(phone);
+  const encoded = encodeURIComponent(message || '');
+  const url = cleanPhone
+    ? `https://wa.me/${cleanPhone}?text=${encoded}`
+    : `https://wa.me/?text=${encoded}`;
+  window.open(url, '_blank');
+}
+
+function showUpgradeLimitModal(quota = { used: 10, limit: 10 }) {
+  const existing = document.getElementById('planLimitModal');
+  if (existing) existing.remove();
+  const wrap = document.createElement('div');
+  wrap.id = 'planLimitModal';
+  wrap.className = 'modal-overlay';
+  wrap.style.display = 'flex';
+  wrap.innerHTML = `
+    <div class="modal-card anim-fade" style="max-width:420px;padding:24px;border-radius:16px">
+      <div class="flex space" style="margin-bottom:10px">
+        <div style="font-weight:700;font-size:17px;color:var(--tx)">Monthly Free Limit Reached</div>
+        <button class="btn-sm" id="btnClosePlanLimit">Close</button>
+      </div>
+      <div style="font-size:13.5px;color:var(--tx-muted);line-height:1.55;margin-bottom:14px">
+        Your free account includes <b>${quota.limit || 10} new agreements per month</b> (used: <b>${quota.used || 10}/${quota.limit || 10}</b>).
+      </div>
+      <div style="background:var(--bg);border:1px solid var(--border);border-radius:10px;padding:12px 14px;font-size:12.5px;color:var(--tx);line-height:1.55;margin-bottom:16px">
+        <b>Always free on every account:</b><br>
+        &bull; Reviewing &amp; signing incoming agreements<br>
+        &bull; Tracking &amp; settling active UPI repayments<br>
+        &bull; Downloading PDF certificates &amp; sharing proof
+      </div>
+      <div style="font-size:12.5px;color:var(--tx-muted);margin-bottom:16px">
+        Need unlimited monthly agreements for business or frequent lending? Paid Pro plan resets your limit immediately.
+      </div>
+      <div class="flex" style="gap:8px">
+        <button class="btn-primary full" id="btnDismissPlanOk">Got it</button>
+      </div>
+    </div>
+  `;
+  document.body.appendChild(wrap);
+  const closeFn = () => wrap.remove();
+  document.getElementById('btnClosePlanLimit').onclick = closeFn;
+  document.getElementById('btnDismissPlanOk').onclick = closeFn;
+  wrap.onclick = e => { if (e.target === wrap) closeFn(); };
+}
+
+async function createNewAgreementOnServer(docObj) {
+  const headers = { 'Content-Type': 'application/json' };
+  if (authToken) headers['Authorization'] = `Bearer ${authToken}`;
+  try {
+    const res = await fetch(apiUrl('/api/agreements'), {
+      method: 'POST',
+      headers,
+      body: JSON.stringify(docObj)
+    });
+    const data = await res.json().catch(() => ({}));
+    if (res.status === 402 || data.code === 'MONTHLY_LIMIT_REACHED') {
+      if (data.quota) currentMonthlyQuota = data.quota;
+      showUpgradeLimitModal(data.quota || { used: 10, limit: 10 });
+      return { ok: false, limited: true };
+    }
+    if (data.quota) currentMonthlyQuota = data.quota;
+    return { ok: res.ok && data.ok !== false, data };
+  } catch {
+    return { ok: true, offline: true };
+  }
+}
 
 function updateHeaderUser() {
   const lbl = document.getElementById('hdrUserLabel');
@@ -1629,6 +1731,7 @@ async function verifyAuth() {
       const d = await r.json();
       if (d && d.ok && d.user) {
         currentUser = d.user;
+        if (d.quota) currentMonthlyQuota = d.quota;
         localStorage.setItem(AUTH_USER_KEY, JSON.stringify(currentUser));
         activeProfile = currentUser.fullName;
         updateHeaderUser();
@@ -3121,11 +3224,19 @@ function renderDashboard() {
         </div>
       </div>
 
-      <!-- Clean Filter Chips -->
-      <div class="diary-filter-chips" style="margin-bottom:16px">
-        <button class="diary-chip ${activeTab === 'all' ? 'active' : ''}" data-tab="all">All (${list.length})</button>
-        <button class="diary-chip ${activeTab === 'pending' ? 'active' : ''}" data-tab="pending">Pending (${pendingCount})</button>
-        <button class="diary-chip ${activeTab === 'settled' ? 'active' : ''}" data-tab="settled">Settled (${settledCount})</button>
+      <!-- Clean Filter Chips + Monthly Quota Meter -->
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:16px">
+        <div class="diary-filter-chips" style="margin:0">
+          <button class="diary-chip ${activeTab === 'all' ? 'active' : ''}" data-tab="all">All (${list.length})</button>
+          <button class="diary-chip ${activeTab === 'pending' ? 'active' : ''}" data-tab="pending">Pending (${pendingCount})</button>
+          <button class="diary-chip ${activeTab === 'settled' ? 'active' : ''}" data-tab="settled">Settled (${settledCount})</button>
+        </div>
+        ${(() => {
+          const q = getMonthlyUsage();
+          if (q.limit === null) return `<span class="badge ok" style="font-size:11px;text-transform:none">Pro Plan &middot; Unlimited</span>`;
+          const isFull = q.used >= q.limit;
+          return `<button type="button" id="btnQuotaMeter" class="btn-sm" style="font-size:11.5px;padding:4px 10px;border-radius:99px;color:${isFull ? 'var(--err)' : 'var(--tx-muted)'};border-color:${isFull ? 'var(--err-border)' : 'var(--border)'}">Free plan: <b>${q.used}/${q.limit}</b> this month</button>`;
+        })()}
       </div>
 
       <!-- Diary Entries List -->
@@ -3245,6 +3356,8 @@ function renderDashboard() {
       renderDashboard();
     };
   });
+  const btnQuota = document.getElementById('btnQuotaMeter');
+  if (btnQuota) btnQuota.onclick = () => showUpgradeLimitModal(getMonthlyUsage());
 
   // Bind Search
   const searchInput = document.getElementById('inSearch');
@@ -3969,8 +4082,8 @@ function renderWorkAgreementView(a, remoteSigningRole) {
 
   const bi = document.getElementById('btnShareInvite');
   if (bi) bi.onclick = () => {
-    const msg = `Hi ${a.partyB},\n${a.partyA} has prepared our formal Working Agreement & Scope of Work (Ref: ${a.id}) for ${esc(a.title || 'Project')}.\nPlease review the clauses and affix your digital signature here:\n${remoteSignUrl}`;
-    window.open(`https://wa.me/?text=${encodeURIComponent(msg)}`, '_blank');
+    const msg = `*Thinkable Vault — Work Agreement Invite*\nRef: ${a.id}\n\nHi ${a.partyB},\n${a.partyA} has prepared our Working Agreement for "${esc(a.title || 'Project')}" (${money(a.amount)}).\nPlease review and sign on your phone:\n${remoteSignUrl}`;
+    openWhatsAppChat(a.partyBPhone, msg);
   };
 
   const ci = document.getElementById('btnCopyInvite');
@@ -3981,8 +4094,8 @@ function renderWorkAgreementView(a, remoteSigningRole) {
 
   const ss = document.getElementById('btnShareSettled');
   if (ss) ss.onclick = () => {
-    const msg = `Hi ${a.partyB},\nCongratulations! Working Agreement (Ref: ${a.id}) is 100% COMPLETE. All milestones are verified and full Intellectual Property rights are transferred.\nView Certificate: ${viewUrl}`;
-    window.open(`https://wa.me/?text=${encodeURIComponent(msg)}`, '_blank');
+    const msg = `*Thinkable Vault — Completed Certificate*\nRef: ${a.id}\n\nHi ${a.partyB},\nOur Working Agreement (${money(a.amount)}) is 100% completed & settled.\nVerified proof:\n${viewUrl}`;
+    openWhatsAppChat(a.partyBPhone, msg);
   };
 
   const dn = document.getElementById('btnDeleteNote');
@@ -4025,7 +4138,7 @@ window.submitMilestoneDeliverable = async (agrId, mId) => {
     const host = (location.hostname === 'localhost' || location.hostname === '127.0.0.1') ? (serverIP || location.hostname) : location.hostname;
     const viewUrl = `${location.protocol}//${host}${port}/?action=view&id=${encodeURIComponent(a.id)}`;
     const msg = `Hi ${a.partyA},\nI have completed and submitted "${m.title}" for our Working Agreement (Ref: ${a.id}).\nDeliverable: ${m.deliverableNote}\nPlease review and approve here:\n${viewUrl}`;
-    window.open(`https://wa.me/?text=${encodeURIComponent(msg)}`, '_blank');
+    openWhatsAppChat(a.partyAPhone, msg);
   }
 
   renderDocumentView(a.id);
@@ -4070,7 +4183,7 @@ window.endorseMilestonePayout = async (agrId, mId) => {
     const host = (location.hostname === 'localhost' || location.hostname === '127.0.0.1') ? (serverIP || location.hostname) : location.hostname;
     const viewUrl = `${location.protocol}//${host}${port}/?action=view&id=${encodeURIComponent(a.id)}`;
     const msg = `Hi ${a.partyB},\nPayout of ${money(m.amt)} for "${m.title}" under Working Agreement (Ref: ${a.id}) has been endorsed and cleared!\nView updated ledger:\n${viewUrl}`;
-    window.open(`https://wa.me/?text=${encodeURIComponent(msg)}`, '_blank');
+    openWhatsAppChat(a.partyBPhone, msg);
   }
 
   renderDocumentView(a.id);
@@ -4595,8 +4708,8 @@ function renderLoanAgreementView(a, remoteSigningRole) {
 
   const bi = document.getElementById('btnShareInvite');
   if (bi) bi.onclick = () => {
-    const msg = `Hi ${a.partyB},\n${a.partyA} has prepared our formal Promissory Note & Loan Agreement (Ref: ${a.id}) for ${money(a.amount)}.\nPlease review the clauses and affix your digital signature here:\n${remoteSignUrl}`;
-    window.open(`https://wa.me/?text=${encodeURIComponent(msg)}`, '_blank');
+    const msg = `*Thinkable Vault — Digital Loan Invite*\nRef: ${a.id}\n\nHi ${a.partyB},\n${a.partyA} created a Promissory Note for ${money(a.amount)}.\nReview and sign digitally on your phone:\n${remoteSignUrl}`;
+    openWhatsAppChat(a.partyBPhone, msg);
   };
 
   const ci = document.getElementById('btnCopyInvite');
@@ -4607,8 +4720,8 @@ function renderLoanAgreementView(a, remoteSigningRole) {
 
   const ss = document.getElementById('btnShareSettled');
   if (ss) ss.onclick = () => {
-    const msg = `Hi ${a.partyB},\nCongratulations! Promissory Note (Ref: ${a.id}) is now 100% FULLY SETTLED & REPAID.\nView and download your official Certificate of Debt Satisfaction & Discharge:\n${viewUrl}`;
-    window.open(`https://wa.me/?text=${encodeURIComponent(msg)}`, '_blank');
+    const msg = `*Thinkable Vault — Debt Settlement Proof*\nRef: ${a.id}\n\nHi ${a.partyB},\nPromissory Note (${money(a.amount)}) is 100% settled & discharged.\nVerified certificate:\n${viewUrl}`;
+    openWhatsAppChat(a.partyBPhone, msg);
   };
 
   const dn = document.getElementById('btnDeleteNote');
@@ -4649,11 +4762,8 @@ function renderLoanAgreementView(a, remoteSigningRole) {
     showToast(isLenderRecording ? 'Payment verified and endorsed!' : 'Repayment submitted for Lender verification!');
 
     if (!isLenderRecording) {
-      const ask = confirm('Repayment submitted!\n\nWould you like to notify the Lender via WhatsApp with the transaction reference?');
-      if (ask) {
-        const msg = `Hi ${a.partyA},\nI have submitted a repayment of ${money(amt)} (${note || 'Settlement'}) towards our Promissory Note (Ref: ${a.id}).\nPlease review and endorse it here:\n${viewUrl}`;
-        window.open(`https://wa.me/?text=${encodeURIComponent(msg)}`, '_blank');
-      }
+      const msg = `*Thinkable Vault — Repayment Proof*\nRef: ${a.id}\n\nHi ${a.partyA},\nSubmitted repayment of ${money(amt)} (${note || 'Settlement'}).\nReview & verify:\n${viewUrl}`;
+      openWhatsAppChat(a.partyAPhone, msg);
     }
 
     renderDocumentView(a.id);
@@ -4880,17 +4990,9 @@ window.verifyPayment = async (agrId, payId) => {
   if (askWa) {
     const port = location.port ? `:${location.port}` : '';
     const host = (location.hostname === 'localhost' || location.hostname === '127.0.0.1') ? (serverIP || location.hostname) : location.hostname;
-    const viewUrl = `${location.protocol}//${host}${port}/?action=view&id=${encodeURIComponent(a.id)}`;
-    const phone = (a.partyBPhone || '').replace(/[^0-9+]/g, '');
-    const phoneParam = phone ? `phone=${encodeURIComponent(phone)}&` : '';
-    const msg = `Namaste ${a.partyB}! 🤝\n` +
-      `✓ Payment Verified & Endorsed by Lender ${a.partyA}!\n\n` +
-      `💰 Amount Verified: ${money(p.amt)}\n` +
-      `📊 Month ${clearedMonth} of ${totalMonths} Cleared\n` +
-      `📉 Remaining Balance: ${money(remainingBal)}\n` +
-      `📜 Updated Ledger & Sec 65B Receipt:\n${viewUrl}\n\n` +
-      `Thinkable Agreement Vault.`;
-    window.open(`https://api.whatsapp.com/send/?${phoneParam}text=${encodeURIComponent(msg)}`, '_blank');
+    const viewUrl = `${location.protocol}//${host}${port}/?action=verify&id=${encodeURIComponent(a.id)}`;
+    const msg = `*Thinkable Vault — Payment Verified*\nRef: ${a.id}\n\nHi ${a.partyB},\nYour repayment of ${money(p.amt)} has been verified by ${a.partyA}.\nCleared: ${clearedMonth} of ${totalMonths}\nRemaining Balance: ${money(remainingBal)}\n\nVerified proof & receipt:\n${viewUrl}`;
+    openWhatsAppChat(a.partyBPhone, msg);
   }
 };
 
@@ -4956,10 +5058,16 @@ function renderSignatureBox(a, k, name, role, remoteSigningRole) {
 
   return `
   <div class="sig-cell no-print">
-    <div style="font-weight:800;font-size:12px;margin-bottom:6px;display:flex;justify-content:space-between;align-items:center">
-      <span>${esc(name)} (${role}) — Affix signature:</span>
-      ${vid ? `<span class="vault-id-pill" style="font-size:10.5px;padding:2px 7px">🆔 ${esc(vid)}</span>` : ''}
+    <div style="font-weight:700;font-size:12px;margin-bottom:6px;display:flex;justify-content:space-between;align-items:center">
+      <span>${esc(name)} (${role}) &mdash; Affix signature:</span>
+      ${vid ? `<span class="vault-id-pill" style="font-size:10.5px;padding:2px 7px">${esc(vid)}</span>` : ''}
     </div>
+    ${k === 'B' && a.type === 'loan' ? `
+      <div style="margin-bottom:8px">
+        <label style="margin:0 0 3px;font-size:10.5px;color:var(--tx-muted)">Promissory confirmation (editable)</label>
+        <input id="undertakingB" value="${esc(`I, ${a.partyB}, promise to repay ${money(a.amount)} to ${a.partyA} as agreed.`)}" style="font-size:12px;padding:6px 10px">
+      </div>
+    ` : ''}
     <canvas class="pad-canvas" id="canvas${k}"></canvas>
     <div class="flex space" style="margin-top:6px">
       <button class="btn-sm" id="clear${k}">Clear</button>
@@ -5004,7 +5112,10 @@ function initPad(k, a) {
 
   document.getElementById('clear' + k).onclick = () => { ctx.clearRect(0, 0, c.width, c.height); dirty = false; };
   document.getElementById('sign' + k).onclick = async () => {
-    if (!dirty) return alert('Please draw your signature first.');
+    if (!dirty) {
+      showToast('Please draw your signature first.');
+      return;
+    }
     const t = document.createElement('canvas');
     t.width = 320; t.height = 95;
     const tc = t.getContext('2d');
@@ -5013,15 +5124,8 @@ function initPad(k, a) {
     tc.drawImage(c, 0, 0, 320, 95);
 
     if (k === 'B' && a.type === 'loan') {
-      const defaultOath = `I, ${a.partyB}, promise to repay the sum of ${money(a.amount)} along with agreed interest to ${a.partyA} according to the agreed schedule. Thank you for the trust.`;
-      const customOath = prompt(
-        `🤝 Confirm Statutory Promissory Undertaking to Lender ${a.partyA}:\n\n` +
-        `"I promise to repay according to schedule. Thank you!"\n\n` +
-        `Press OK to confirm or customize:`,
-        defaultOath
-      );
-      if (customOath === null) return;
-      a.borrowerUndertaking = customOath.trim() || defaultOath;
+      const inlineOath = document.getElementById('undertakingB')?.value?.trim();
+      a.borrowerUndertaking = inlineOath || `I, ${a.partyB}, promise to repay ${money(a.amount)} to ${a.partyA} as scheduled.`;
     }
 
     // Ensure confirmed Vault ID on both parties upon signing
@@ -5043,19 +5147,12 @@ function initPad(k, a) {
     };
 
     a['sig' + k] = sigData;
-    a._notice = `⚡ ${k === 'A' ? a.partyA : a.partyB} signed Instrument ${a.id}!`;
+    a._notice = `${k === 'A' ? a.partyA : a.partyB} signed Instrument ${a.id}`;
     saveLocalList(list);
 
     await saveAgreementToServer(a);
 
-    alert(`🎉 Digital Signature Endorsed Successfully!\n\n` +
-          `👤 Signer Identity: ${k === 'A' ? a.partyA : a.partyB}\n` +
-          `🆔 Official Vault ID: ${confirmedVid}\n` +
-          `📄 Instrument Ref: ${a.id}\n` +
-          `⚖️ Legal Status: Section 65B Indian Evidence Act Certified\n\n` +
-          `Your official Vault ID (${confirmedVid}) is permanently linked and stamped on this contract.`);
-
-    showToast(`✓ Signature Sealed! Vault ID: ${confirmedVid}`);
+    showToast(`Signature sealed (${confirmedVid}) · Section 65B stamped`);
     renderDocumentView(a.id);
   };
 }
@@ -5404,24 +5501,12 @@ function renderCreateWorkForm() {
       created: Date.now()
     };
 
+    const saveRes = await createNewAgreementOnServer(agreement);
+    if (!saveRes.ok && saveRes.limited) return;
+
     list.unshift(agreement);
     saveLocalList(list);
-
-    const headers = { 'Content-Type': 'application/json' };
-    if (authToken) headers['Authorization'] = `Bearer ${authToken}`;
-    await fetch(apiUrl('/api/agreements'), {
-      method: 'POST',
-      headers,
-      body: JSON.stringify(agreement)
-    }).catch(() => {});
-
-    showToast(`Working Agreement ${agreement.id} created! Auto-Gmail notice dispatched.`);
-
-    const askWa = confirm(`🎉 Working Agreement ${agreement.id} for ${money(agreement.amount)} created!\n\nAuto-Gmail legal notice dispatched to ${contractorEmail || 'contractor'}.\n\nWould you like to send the instant digital contract link to ${contractor} on WhatsApp now?`);
-    if (askWa) {
-      sendAgreementWhatsAppNotice(agreement, contractorPhone);
-    }
-
+    showToast(`Working Agreement ${agreement.id} created. Share on WhatsApp or sign below.`);
     renderDocumentView(agreement.id);
   };
 }
@@ -5761,24 +5846,12 @@ function renderCreateLoanForm() {
       created: Date.now()
     };
 
+    const saveRes = await createNewAgreementOnServer(note);
+    if (!saveRes.ok && saveRes.limited) return;
+
     list.unshift(note);
     saveLocalList(list);
-
-    const headers = { 'Content-Type': 'application/json' };
-    if (authToken) headers['Authorization'] = `Bearer ${authToken}`;
-    await fetch(apiUrl('/api/agreements'), {
-      method: 'POST',
-      headers,
-      body: JSON.stringify(note)
-    }).catch(() => {});
-
-    showToast(`Note ${note.id} created! Auto-Gmail notice dispatched.`);
-
-    const askWa = confirm(`🎉 Loan Agreement ${note.id} for ${money(note.amount)} created!\n\nAuto-Gmail legal notice dispatched to ${pBEmail || 'borrower'}.\n\nWould you like to send the instant digital contract link to ${pB} on WhatsApp now?`);
-    if (askWa) {
-      sendAgreementWhatsAppNotice(note, pBPhone);
-    }
-
+    showToast(`Note ${note.id} created. Sign below or send directly via WhatsApp.`);
     renderDocumentView(note.id);
   };
 }
@@ -6064,62 +6137,56 @@ function renderCreateLoanRequestForm() {
       created: Date.now()
     };
 
+    const saveRes = await createNewAgreementOnServer(note);
+    if (!saveRes.ok && saveRes.limited) return;
+
     list.unshift(note);
     saveLocalList(list);
-
-    const headers = { 'Content-Type': 'application/json' };
-    if (authToken) headers['Authorization'] = `Bearer ${authToken}`;
-    await fetch(apiUrl('/api/agreements'), {
-      method: 'POST',
-      headers,
-      body: JSON.stringify(note)
-    }).catch(() => {});
-
-    showToast(`Loan Application ${note.id} submitted to ${pA}!`);
-
-    const askWa = confirm(`🎉 Loan Application ${note.id} for ${money(note.amount)} submitted to ${pA}!\n\nAuto-Gmail notice dispatched to ${pAEmail || 'lender'}.\n\nWould you like to send the application link to ${pA} on WhatsApp now?`);
-    if (askWa) {
-      sendAgreementWhatsAppNotice(note);
-    }
-
+    showToast(`Loan application ${note.id} submitted to ${pA}.`);
     renderDocumentView(note.id);
   };
 }
 
-/* ─── Clean WhatsApp Notice Dispatcher ─── */
+/* ─── Direct-to-Chat WhatsApp Digital Proof Dispatcher ─── */
 function sendAgreementWhatsAppNotice(a, targetPhone = '', targetRole = '') {
   const port = location.port ? `:${location.port}` : '';
   const host = (location.hostname === 'localhost' || location.hostname === '127.0.0.1') ? (serverIP || location.hostname) : location.hostname;
-  const viewUrl = `${location.protocol}//${host}${port}/?action=view&id=${encodeURIComponent(a.id)}`;
-  const phone = (targetPhone || (targetRole === 'A' ? a.partyAPhone : a.partyBPhone) || a.partyBPhone || '').replace(/[^0-9+]/g, '');
-  const phoneParam = phone ? `phone=${encodeURIComponent(phone)}&` : '';
+  const baseUrl = `${location.protocol}//${host}${port}`;
+  const isSigned = Boolean(a.sigA && a.sigB);
+  const viewUrl = isSigned
+    ? `${baseUrl}/?action=verify&id=${encodeURIComponent(a.id)}`
+    : `${baseUrl}/?action=view&id=${encodeURIComponent(a.id)}`;
+  const isUserA = currentUser && (matchVid(a.partyAVaultId, currentUser.vaultId) || matchName(currentUser.fullName, a.partyA));
+  const fallbackPhone = isUserA ? a.partyBPhone : a.partyAPhone;
+  const phone = targetPhone || (targetRole === 'A' ? a.partyAPhone : (targetRole === 'B' ? a.partyBPhone : fallbackPhone)) || '';
+  const sealStatus = isSigned ? 'Verified & Mutually Signed' : (a.sigA || a.sigB ? 'Partially Signed (Awaiting Endorsement)' : 'Draft Created (Signature Requested)');
+  const digestNote = a.sha256Digest ? `\nProof Hash: ${a.sha256Digest.slice(0, 14)}...` : '';
 
   let msg = '';
   if (a.type === 'loan') {
     const { left } = calcTotals(a);
-    msg = `Thinkable Vault - Digital Agreement Record\n` +
-      `Ref: ${a.id}\n\n` +
-      `Lender: ${a.partyA}\n` +
-      `Borrower: ${a.partyB}\n` +
-      `Amount: ${money(a.amount)}\n` +
-      `Pending Balance: ${money(left)}\n` +
-      `Due Date: ${fd(a.due)}\n\n` +
-      `View Certified Agreement & Status:\n${viewUrl}\n\n` +
-      `Legally recorded electronic document under Information Technology Act, 2000.`;
+    msg = `*Thinkable Vault — Digital Agreement Proof*\n` +
+      `Ref: ${a.id} (${sealStatus})\n\n` +
+      `Lender: ${a.partyA}${a.partyAVaultId ? ` (${a.partyAVaultId})` : ''}\n` +
+      `Borrower: ${a.partyB}${a.partyBVaultId ? ` (${a.partyBVaultId})` : ''}\n` +
+      `Principal: ${money(a.amount)}\n` +
+      `Balance Due: ${money(left)}\n` +
+      `Due Date: ${fd(a.due)}${digestNote}\n\n` +
+      `Open / Sign Digital Proof:\n${viewUrl}`;
   } else {
-    msg = `Thinkable Vault - Work Agreement Record\n` +
-      `Ref: ${a.id}\n\n` +
-      `Client: ${a.partyB}\n` +
+    msg = `*Thinkable Vault — Work Agreement Proof*\n` +
+      `Ref: ${a.id} (${sealStatus})\n\n` +
+      `Client: ${a.partyB}${a.partyBVaultId ? ` (${a.partyBVaultId})` : ''}\n` +
       `Project: ${a.title}\n` +
       `Total Value: ${money(a.amount)}\n` +
-      `Due Date: ${fd(a.due)}\n\n` +
-      `View Agreement & Milestones:\n${viewUrl}`;
+      `Due Date: ${fd(a.due)}${digestNote}\n\n` +
+      `Open / Sign Work Proof:\n${viewUrl}`;
   }
 
-  window.open(`https://api.whatsapp.com/send/?${phoneParam}text=${encodeURIComponent(msg)}`, '_blank');
+  openWhatsAppChat(phone, msg);
 }
 
-/* ─── Clean WhatsApp Reminder ─── */
+/* ─── Direct-to-Chat WhatsApp Reminder ─── */
 function sendWhatsAppReminder(id) {
   const a = list.find(x => x.id === id);
   if (!a) return;
@@ -6127,12 +6194,14 @@ function sendWhatsAppReminder(id) {
   const port = location.port ? `:${location.port}` : '';
   const host = (location.hostname === 'localhost' || location.hostname === '127.0.0.1') ? (serverIP || location.hostname) : location.hostname;
   const viewUrl = `${location.protocol}//${host}${port}/?action=view&id=${encodeURIComponent(a.id)}`;
-  
-  const text = a.type === 'work'
-    ? `Thinkable Vault - Payment Reminder\nRef: ${a.id}\n\nHi ${a.partyB},\nThis is a gentle reminder regarding our work agreement for "${a.title || 'Project'}".\nPending balance: ${money(left)} of ${money(total)}.\n\nView details:\n${viewUrl}`
-    : `Thinkable Vault - Repayment Reminder\nRef: ${a.id}\n\nHi ${a.partyB},\nThis is a gentle reminder regarding the mutual loan for ${money(a.amount)}.\nPending balance: ${money(left)}\nDue date: ${fd(a.due)}\n\nView statement & pay:\n${viewUrl}`;
+  const isUserA = currentUser && (matchVid(a.partyAVaultId, currentUser.vaultId) || matchName(currentUser.fullName, a.partyA));
+  const targetPhone = isUserA ? a.partyBPhone : a.partyAPhone;
 
-  window.open('https://wa.me/?text=' + encodeURIComponent(text), '_blank');
+  const text = a.type === 'work'
+    ? `*Thinkable Vault — Payment Reminder*\nRef: ${a.id}\n\nHi ${a.partyB},\nGentle reminder for our work agreement "${a.title || 'Project'}".\nPending balance: ${money(left)} of ${money(total)}.\n\nView statement & settle:\n${viewUrl}`
+    : `*Thinkable Vault — Repayment Reminder*\nRef: ${a.id}\n\nHi ${a.partyB},\nGentle reminder for our mutual loan note (${money(a.amount)}).\nPending balance: ${money(left)}\nDue date: ${fd(a.due)}\n\nView proof & pay via UPI:\n${viewUrl}`;
+
+  openWhatsAppChat(targetPhone, text);
 }
 
 /* ─── View: Public Legal Verification Portal (Section 65B Electronic Evidence) ─── */
@@ -6879,14 +6948,13 @@ document.getElementById('btnSubmitUpiReceipt').onclick = async () => {
   upiModal.style.display = 'none';
   showToast(`✓ UPI Payment of ${money(amt)} (UTR: ${utr}) recorded!`);
 
-  const ask = confirm(`Payment of ${money(amt)} recorded with UTR: ${utr}!\n\nWould you like to send this instant receipt to ${upiPayContext.payeeName} on WhatsApp?`);
-  if (ask) {
-    const port = location.port ? `:${location.port}` : '';
-    const host = (location.hostname === 'localhost' || location.hostname === '127.0.0.1') ? (serverIP || location.hostname) : location.hostname;
-    const viewUrl = `${location.protocol}//${host}${port}/?action=view&id=${encodeURIComponent(a.id)}`;
-    const msg = `Hi ${upiPayContext.payeeName},\nI have transferred ${money(amt)} via UPI (Ref / UTR: ${utr}) for Agreement (Ref: ${a.id}).\nPlease view and verify the updated cryptographic record:\n${viewUrl}`;
-    window.open(`https://wa.me/?text=${encodeURIComponent(msg)}`, '_blank');
-  }
+  const port = location.port ? `:${location.port}` : '';
+  const host = (location.hostname === 'localhost' || location.hostname === '127.0.0.1') ? (serverIP || location.hostname) : location.hostname;
+  const viewUrl = `${location.protocol}//${host}${port}/?action=view&id=${encodeURIComponent(a.id)}`;
+  const isUserA = currentUser && (matchVid(a.partyAVaultId, currentUser.vaultId) || matchName(currentUser.fullName, a.partyA));
+  const payeePhone = isUserA ? a.partyBPhone : a.partyAPhone;
+  const msg = `*Thinkable Vault — UPI Payment Receipt*\nRef: ${a.id}\n\nHi ${upiPayContext.payeeName},\nTransferred ${money(amt)} via UPI (UTR: ${utr}).\nVerify & endorse record:\n${viewUrl}`;
+  openWhatsAppChat(payeePhone, msg);
 
   renderDocumentView(a.id);
 };
