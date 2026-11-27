@@ -644,9 +644,183 @@ function getInstalmentVerifiedTemplate(agr, payment, clearedMonth, totalMonths, 
   };
 }
 
+/* ─── Pure-Node Zero-Dependency PDF 1.4 Generator ─── */
+
+function pdfAscii(str) {
+  return String(str || '')
+    .replace(/₹/g, 'INR ')
+    .replace(/[—–]/g, '-')
+    .replace(/[•·]/g, '*')
+    .replace(/[^\x20-\x7E]/g, ' ')
+    .replace(/\\/g, '\\\\')
+    .replace(/\(/g, '\\(')
+    .replace(/\)/g, '\\)');
+}
+
+function wrapTextLines(text, maxChars) {
+  const words = String(text || '').replace(/\s+/g, ' ').trim().split(' ');
+  const lines = [];
+  let cur = '';
+  for (const w of words) {
+    if (!cur) cur = w;
+    else if ((cur + ' ' + w).length <= maxChars) cur += ' ' + w;
+    else { lines.push(cur); cur = w; }
+  }
+  if (cur) lines.push(cur);
+  return lines;
+}
+
+function buildAgreementPdfBuffer(agr) {
+  const a = agr || {};
+  const ops = [];
+  const amtNum = Number(String(a.amount || 0).replace(/[^0-9.]/g, '')) || 0;
+  const amtStr = 'INR ' + amtNum.toLocaleString('en-IN');
+  const refId = String(a.id || 'TV-NOTE-001');
+  const title = String(a.title || 'Digital Loan & Promissory Note');
+  const modeLabel = (a.repaymentMode || 'bullet') === 'emi' ? 'Monthly Installment (EMI) Plan' : 'Single / Bullet Maturity';
+  const createdStr = a.created ? new Date(a.created).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : new Date().toLocaleDateString('en-IN');
+  const dueStr = a.dueDate || 'As Mutually Agreed';
+  const statusStr = a.signed ? 'LEGALLY EXECUTED & SEALED' : 'DRAFT / AWAITING COUNTER-SIGNATURE';
+  const digest = String(a.sha256Digest || crypto.createHash('sha256').update(refId + '|' + amtNum + '|' + (a.partyA || '') + '|' + (a.partyB || '')).digest('hex'));
+
+  const textLine = (font, size, x, y, str, r = 0.06, g = 0.09, b = 0.16) => {
+    ops.push(`BT /${font} ${size} Tf ${r.toFixed(3)} ${g.toFixed(3)} ${b.toFixed(3)} rg 1 0 0 1 ${x} ${y} Tm (${pdfAscii(str)}) Tj ET`);
+  };
+  const rectFill = (x, y, w, h, r, g, b) => {
+    ops.push(`q ${r.toFixed(3)} ${g.toFixed(3)} ${b.toFixed(3)} rg ${x} ${y} ${w} ${h} re f Q`);
+  };
+  const rectStroke = (x, y, w, h, r, g, b, lw = 0.8) => {
+    ops.push(`q ${lw} w ${r.toFixed(3)} ${g.toFixed(3)} ${b.toFixed(3)} RG ${x} ${y} ${w} ${h} re S Q`);
+  };
+
+  // Page outer border
+  rectStroke(28, 28, 539, 786, 0.82, 0.85, 0.90, 1);
+
+  // Header Banner
+  rectFill(28, 738, 539, 76, 0.06, 0.09, 0.16);
+  textLine('F2', 17, 46, 784, 'THINKABLE DIGITAL AGREEMENT VAULT', 1, 1, 1);
+  textLine('F1', 9.5, 46, 766, 'Electronic Promissory Note & Dual-Party Repayment Record (IT Act Sec 10A / Sec 65B)', 0.78, 0.84, 0.95);
+  textLine('F2', 10, 46, 749, `REF: ${refId}   |   DATE: ${createdStr}`, 0.38, 0.72, 0.98);
+
+  // Status Badge Bar
+  rectFill(42, 704, 511, 22, a.signed ? 0.92 : 0.99, a.signed ? 0.98 : 0.95, a.signed ? 0.94 : 0.88);
+  rectStroke(42, 704, 511, 22, a.signed ? 0.06 : 0.85, a.signed ? 0.65 : 0.45, a.signed ? 0.45 : 0.05, 0.8);
+  textLine('F2', 10, 52, 711, `STATUS: ${statusStr}`, a.signed ? 0.02 : 0.70, a.signed ? 0.45 : 0.32, a.signed ? 0.30 : 0.02);
+
+  // Instrument Title & Principal Box
+  textLine('F2', 13, 44, 676, title.slice(0, 74), 0.06, 0.09, 0.16);
+  rectFill(42, 622, 511, 44, 0.96, 0.97, 0.99);
+  rectStroke(42, 622, 511, 44, 0.80, 0.84, 0.92, 0.8);
+  textLine('F1', 9, 54, 650, 'PRINCIPAL AMOUNT', 0.39, 0.45, 0.55);
+  textLine('F2', 15, 54, 632, amtStr, 0.10, 0.30, 0.78);
+  textLine('F1', 9, 250, 650, 'REPAYMENT PLAN', 0.39, 0.45, 0.55);
+  textLine('F2', 10.5, 250, 633, modeLabel, 0.06, 0.09, 0.16);
+  textLine('F1', 9, 430, 650, 'DUE / MATURITY', 0.39, 0.45, 0.55);
+  textLine('F2', 10.5, 430, 633, dueStr.slice(0, 18), 0.06, 0.09, 0.16);
+
+  // Party Cards
+  rectStroke(42, 536, 248, 72, 0.82, 0.85, 0.90, 0.8);
+  textLine('F2', 9, 52, 592, 'PARTY A (LENDER / CREDITOR)', 0.26, 0.38, 0.93);
+  textLine('F2', 11, 52, 575, String(a.partyA || 'Lender').slice(0, 34), 0.06, 0.09, 0.16);
+  textLine('F1', 9, 52, 560, `Vault ID: ${a.partyAVaultId || 'VID-PENDING'}`, 0.35, 0.41, 0.50);
+  textLine('F1', 8.5, 52, 546, `Email: ${String(a.partyAEmail || 'Not linked').slice(0, 36)}`, 0.35, 0.41, 0.50);
+
+  rectStroke(305, 536, 248, 72, 0.82, 0.85, 0.90, 0.8);
+  textLine('F2', 9, 315, 592, 'PARTY B (BORROWER / OBLIGOR)', 0.06, 0.52, 0.38);
+  textLine('F2', 11, 315, 575, String(a.partyB || 'Borrower').slice(0, 34), 0.06, 0.09, 0.16);
+  textLine('F1', 9, 315, 560, `Vault ID: ${a.partyBVaultId || 'VID-PENDING'}`, 0.35, 0.41, 0.50);
+  textLine('F1', 8.5, 315, 546, `Email: ${String(a.partyBEmail || 'Not linked').slice(0, 36)}`, 0.35, 0.41, 0.50);
+
+  // Terms & Undertaking
+  let curY = 514;
+  textLine('F2', 10, 44, curY, 'COVENANTS & PROMISSORY TERMS', 0.06, 0.09, 0.16);
+  curY -= 16;
+  const termLines = wrapTextLines(
+    a.terms || 'Borrower promises to repay the Principal Amount strictly in accordance with the agreed schedule with verified UPI/Bank UTR proof logged in Thinkable Vault.',
+    90
+  ).slice(0, 6);
+  for (const line of termLines) {
+    textLine('F1', 9.2, 44, curY, line, 0.22, 0.27, 0.35);
+    curY -= 13;
+  }
+
+  if (a.borrowerUndertaking) {
+    curY -= 6;
+    textLine('F2', 9.5, 44, curY, 'BORROWER SIGNED UNDERTAKING:', 0.06, 0.52, 0.38);
+    curY -= 13;
+    const uLines = wrapTextLines(a.borrowerUndertaking, 90).slice(0, 3);
+    for (const line of uLines) {
+      textLine('F1', 9, 44, curY, line, 0.22, 0.27, 0.35);
+      curY -= 12;
+    }
+  }
+
+  // Installment / Payment Ledger Summary
+  curY -= 10;
+  textLine('F2', 10, 44, curY, 'REPAYMENT SCHEDULE & VERIFIED PAYMENTS LEDGER', 0.06, 0.09, 0.16);
+  curY -= 14;
+  const instList = Array.isArray(a.installments) ? a.installments : [];
+  const payList = Array.isArray(a.payments) ? a.payments : [];
+  if (instList.length > 0) {
+    for (const inst of instList.slice(0, 6)) {
+      const st = String(inst.status || 'pending').toUpperCase();
+      const row = `Month ${inst.index || inst.month || '-'}: INR ${Number(inst.amount || 0).toLocaleString('en-IN')} | Due: ${inst.dueDate || '-'} | Status: ${st}${inst.utr ? ' | UTR: ' + inst.utr : ''}`;
+      textLine('F1', 8.8, 48, curY, row.slice(0, 95), 0.22, 0.27, 0.35);
+      curY -= 12;
+    }
+  } else if (payList.length > 0) {
+    for (const pm of payList.slice(0, 6)) {
+      const row = `${pm.date || ''} | INR ${Number(pm.amount || 0).toLocaleString('en-IN')} | Mode: ${pm.mode || 'UPI'} | UTR: ${pm.utr || 'N/A'} | ${pm.verified ? 'VERIFIED' : 'PENDING'}`;
+      textLine('F1', 8.8, 48, curY, row.slice(0, 95), 0.22, 0.27, 0.35);
+      curY -= 12;
+    }
+  } else {
+    textLine('F1', 9, 48, curY, 'No repayments logged yet. First verified UTR payment updates this ledger.', 0.42, 0.47, 0.55);
+    curY -= 12;
+  }
+
+  // Cryptographic Signature & Legal Seal Footer
+  rectFill(42, 74, 511, 78, 0.96, 0.97, 0.99);
+  rectStroke(42, 74, 511, 78, 0.78, 0.82, 0.89, 0.8);
+  textLine('F2', 9.5, 54, 136, 'CRYPTOGRAPHIC INTEGRITY & EXECUTION SEAL', 0.06, 0.09, 0.16);
+  textLine('F1', 8.5, 54, 121, `Party A E-Sign: ${a.sigA ? 'SIGNED (' + String(a.sigA).slice(0, 28) + ')' : 'Pending'}   |   Party B E-Sign: ${a.sigB ? 'SIGNED (' + String(a.sigB).slice(0, 28) + ')' : 'Pending'}`, 0.22, 0.27, 0.35);
+  textLine('F1', 8, 54, 106, `SHA-256 Digest: ${digest}`, 0.35, 0.41, 0.50);
+  textLine('F1', 8, 54, 91, 'Issued by Thinkable Vault (https://thinkable-vault.vercel.app) under Indian Contract Act 1872 & IT Act Sec 10A.', 0.35, 0.41, 0.50);
+  textLine('F1', 7.5, 44, 48, `Generated UTC: ${new Date().toISOString()}   |   Immutable Digital Copy Attached via Automated Mail Engine`, 0.45, 0.50, 0.58);
+
+  const streamBody = ops.join('\n');
+  const objects = [
+    '1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n',
+    '2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n',
+    '3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 4 0 R /F2 5 0 R >> >> /Contents 6 0 R >>\nendobj\n',
+    '4 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>\nendobj\n',
+    '5 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>\nendobj\n',
+    `6 0 obj\n<< /Length ${Buffer.byteLength(streamBody, 'latin1')} >>\nstream\n${streamBody}\nendstream\nendobj\n`
+  ];
+
+  let pdf = '%PDF-1.4\n';
+  const offsets = [0];
+  for (const obj of objects) {
+    offsets.push(Buffer.byteLength(pdf, 'latin1'));
+    pdf += obj;
+  }
+  const xrefOffset = Buffer.byteLength(pdf, 'latin1');
+  pdf += `xref\n0 ${objects.length + 1}\n`;
+  pdf += '0000000000 65535 f \n';
+  for (let i = 1; i <= objects.length; i++) {
+    pdf += String(offsets[i]).padStart(10, '0') + ' 00000 n \n';
+  }
+  pdf += `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xrefOffset}\n%%EOF\n`;
+  return Buffer.from(pdf, 'latin1');
+}
+
 /* ─── Zero-Dependency Native SMTP Client (RFC 5321) ─── */
 
-function sendViaNativeSmtp({ host, port, user, pass, from, to, subject, html }) {
+function wrapBase64(b64) {
+  return b64.replace(/(.{76})/g, '$1\r\n');
+}
+
+function sendViaNativeSmtp({ host, port, user, pass, from, to, subject, html, attachments = [] }) {
   return new Promise((resolve, reject) => {
     let socket;
     const isSsl = port === 465;
@@ -654,19 +828,47 @@ function sendViaNativeSmtp({ host, port, user, pass, from, to, subject, html }) 
     const fromClean = from.includes('<') ? from.match(/<([^>]+)>/)[1] : from;
     const toClean = to.includes('<') ? to.match(/<([^>]+)>/)[1] : to;
 
-    const emailRaw = [
+    const headers = [
       `From: ${from}`,
       `To: ${to}`,
       `Subject: =?UTF-8?B?${Buffer.from(subject).toString('base64')}?=`,
       'MIME-Version: 1.0',
-      `Content-Type: text/html; charset=UTF-8`,
-      'Content-Transfer-Encoding: base64',
       `Date: ${new Date().toUTCString()}`,
-      `Message-ID: <${Date.now()}.${crypto.randomBytes(8).toString('hex')}@${host}>`,
-      '',
-      Buffer.from(html).toString('base64'),
-      ''
-    ].join('\r\n');
+      `Message-ID: <${Date.now()}.${crypto.randomBytes(8).toString('hex')}@${host}>`
+    ];
+
+    let bodyParts;
+    if (Array.isArray(attachments) && attachments.length > 0) {
+      headers.push(`Content-Type: multipart/mixed; boundary="${boundary}"`);
+      const parts = [
+        `--${boundary}`,
+        'Content-Type: text/html; charset=UTF-8',
+        'Content-Transfer-Encoding: base64',
+        '',
+        wrapBase64(Buffer.from(html).toString('base64'))
+      ];
+      for (const att of attachments) {
+        const fname = String(att.filename || 'document.pdf').replace(/["\r\n]/g, '');
+        const b64 = Buffer.isBuffer(att.contentBuffer)
+          ? att.contentBuffer.toString('base64')
+          : Buffer.from(att.contentBuffer || '').toString('base64');
+        parts.push(
+          `--${boundary}`,
+          `Content-Type: ${att.contentType || 'application/pdf'}; name="${fname}"`,
+          `Content-Disposition: attachment; filename="${fname}"`,
+          'Content-Transfer-Encoding: base64',
+          '',
+          wrapBase64(b64)
+        );
+      }
+      parts.push(`--${boundary}--`, '');
+      bodyParts = parts.join('\r\n');
+    } else {
+      headers.push('Content-Type: text/html; charset=UTF-8', 'Content-Transfer-Encoding: base64');
+      bodyParts = wrapBase64(Buffer.from(html).toString('base64')) + '\r\n';
+    }
+
+    const emailRaw = [...headers, '', bodyParts].join('\r\n');
 
     let step = 0;
     let buffer = '';
@@ -804,14 +1006,23 @@ function sendViaNativeSmtp({ host, port, user, pass, from, to, subject, html }) 
 }
 
 /* ─── Resend API Transport (Alternative) ─── */
-async function sendViaResend({ apiKey, from, to, subject, html }) {
+async function sendViaResend({ apiKey, from, to, subject, html, attachments = [] }) {
+  const payload = { from, to: [to], subject, html };
+  if (Array.isArray(attachments) && attachments.length > 0) {
+    payload.attachments = attachments.map(a => ({
+      filename: a.filename,
+      content: Buffer.isBuffer(a.contentBuffer)
+        ? a.contentBuffer.toString('base64')
+        : Buffer.from(a.contentBuffer || '').toString('base64')
+    }));
+  }
   const res = await fetch('https://api.resend.com/emails', {
     method: 'POST',
     headers: {
       'Authorization': `Bearer ${apiKey.trim()}`,
       'Content-Type': 'application/json'
     },
-    body: JSON.stringify({ from, to: [to], subject, html })
+    body: JSON.stringify(payload)
   });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
@@ -841,6 +1052,7 @@ async function processQueue() {
 
     try {
       let templateData;
+      const attachments = [];
       if (job.type === 'agreement_created') {
         templateData = getAgreementCreatedTemplate(job.agreement, config, job.recipientRole, job.recipientName);
       } else if (job.type === 'tenure_updated') {
@@ -855,9 +1067,34 @@ async function processQueue() {
         templateData = getPromissoryAcceptedTemplate(job.agreement, job.undertaking, config);
       } else if (job.type === 'instalment_verified') {
         templateData = getInstalmentVerifiedTemplate(job.agreement, job.payment, job.clearedMonth, job.totalMonths, job.remainingBalance, config);
+      } else if (job.type === 'custom_broadcast') {
+        templateData = {
+          subject: job.subject || '[Thinkable Vault] Platform Update',
+          title: job.title || 'Thinkable Vault Update',
+          preheader: job.preheader || 'Important announcement from Thinkable Vault.',
+          badge: 'OFFICIAL UPDATE',
+          badgeColor: '#4361ee',
+          bodyContent: job.bodyContent || '<p>Update from Thinkable Vault.</p>',
+          actionUrl: config.appUrl,
+          actionText: 'Open Thinkable Vault',
+          footerNote: 'Sent to registered Thinkable Vault account holders.'
+        };
       } else {
         console.warn('[Mailer] Unknown email job type:', job.type);
         continue;
+      }
+
+      if (job.agreement && job.type !== 'custom_broadcast') {
+        try {
+          const safeId = String(job.agreement.id || 'NOTE').replace(/[^a-zA-Z0-9_-]/g, '');
+          attachments.push({
+            filename: `Thinkable-Vault-${safeId}.pdf`,
+            contentBuffer: buildAgreementPdfBuffer(job.agreement),
+            contentType: 'application/pdf'
+          });
+        } catch (pdfErr) {
+          console.warn('[Mailer PDF Build Error]', pdfErr.message);
+        }
       }
 
       const fullHtml = wrapEmailHtml(templateData);
@@ -885,7 +1122,8 @@ async function processQueue() {
             from: fromAddress,
             to,
             subject,
-            html: fullHtml
+            html: fullHtml,
+            attachments
           });
           status = 'sent';
           provider = 'resend';
@@ -905,7 +1143,8 @@ async function processQueue() {
             from: config.smtpFrom,
             to,
             subject,
-            html: fullHtml
+            html: fullHtml,
+            attachments
           });
           status = 'sent';
           provider = config.smtpHost.includes('gmail') ? 'gmail_smtp' : 'custom_smtp';
@@ -1141,42 +1380,102 @@ const mailer = {
   },
 
   /**
-   * Send a direct test email and return result
+   * Queue a founder announcement / update broadcast email
    */
-  async sendDirectTestEmail({ to, name = 'Valued User' }) {
+  notifyBroadcast({ recipientEmail, recipientName, subject, messageHtml }) {
+    if (!recipientEmail || !recipientEmail.includes('@')) return;
+    emailQueue.push({
+      type: 'custom_broadcast',
+      recipientEmail: recipientEmail.trim().toLowerCase(),
+      recipientName: recipientName || 'Thinkable Vault User',
+      subject: subject || '[Thinkable Vault] Platform Update',
+      title: subject || 'Thinkable Vault Announcement',
+      bodyContent: `<p style="font-size:15px;color:#1e293b;line-height:1.6">Hello <b>${recipientName || 'Vault Member'}</b>,</p>${messageHtml}`
+    });
+    processQueue().catch(() => {});
+  },
+
+  buildAgreementPdfBuffer,
+
+  /**
+   * Send a direct test email (pass type='loan' to receive a realistic sample Loan Agreement with PDF attachment)
+   */
+  async sendDirectTestEmail({ to, name = 'Valued User', type = '' }) {
     const config = getConfig();
     const notifId = 'notif_test_' + Date.now().toString(36) + crypto.randomBytes(3).toString('hex');
-    const subject = `[Thinkable Vault Verified] Live Legal Instrument Email Dispatch Test · ${new Date().toLocaleDateString('en-IN')}`;
-    const bodyContent = `
-      <p style="font-size:15px;color:#1e293b;line-height:1.6">
-        Hello <b>${name}</b>,
-      </p>
-      <p style="font-size:14px;color:#334155;line-height:1.6">
-        This is an official verification notice confirming that your <b>Thinkable Agreement Vault</b> automated email dispatcher is live and functioning in production.
-      </p>
-      <div style="background:#f8fafc;border:1px solid #e2e8f0;border-left:4px solid #4361ee;border-radius:8px;padding:12px 14px;margin:14px 0">
-        <div style="font-size:12px;font-weight:700;color:#64748b;text-transform:uppercase;letter-spacing:0.05em">Dispatch Engine</div>
-        <div style="font-size:14px;font-weight:800;color:#0f172a;margin-top:2px">
-          ${config.resendApiKey ? 'Resend High-Speed Cloud API' : (config.smtpUser ? 'Native Secure Gmail SMTP' : 'Local Vault Simulation Engine')}
+    const isLoanSample = String(type || '').toLowerCase() === 'loan';
+    const attachments = [];
+    let subject;
+    let fullHtml;
+    let attachmentName = null;
+
+    if (isLoanSample) {
+      const sampleAgr = {
+        id: 'NOTE-7842',
+        title: 'Mutual Friendly Loan & Promissory Note (Sample Verification)',
+        amount: 25000,
+        partyA: name || 'Ajay Kumar Mahto',
+        partyAVaultId: 'VID-18189',
+        partyAEmail: to,
+        partyB: 'Rahul Sharma (Sample Counterparty)',
+        partyBVaultId: 'VID-44246',
+        partyBEmail: 'borrower-demo@thinkable.vault',
+        dueDate: '30 Jun 2027',
+        repaymentMode: 'emi',
+        signed: true,
+        sigA: 'Ajay Kumar Mahto · E-Signed',
+        sigB: 'Rahul Sharma · Counter-Signed',
+        terms: 'Borrower acknowledges receipt of INR 25,000 and agrees to repay in 6 equal monthly EMI instalments of INR 4,167 via UPI with verified UTR tracking in Thinkable Vault.',
+        borrowerUndertaking: 'I unconditionally undertake to pay each monthly EMI on or before the 5th of each month and upload valid UPI UTR transaction proof.',
+        installments: [
+          { index: 1, amount: 4167, dueDate: '05 Jan 2027', status: 'verified', utr: '412098765432' },
+          { index: 2, amount: 4167, dueDate: '05 Feb 2027', status: 'pending' },
+          { index: 3, amount: 4167, dueDate: '05 Mar 2027', status: 'pending' }
+        ],
+        created: Date.now()
+      };
+      attachmentName = 'Thinkable-Vault-NOTE-7842.pdf';
+      attachments.push({
+        filename: attachmentName,
+        contentBuffer: buildAgreementPdfBuffer(sampleAgr),
+        contentType: 'application/pdf'
+      });
+      const tpl = getAgreementSignedTemplate(sampleAgr, sampleAgr.partyB, config);
+      subject = `[Loan PDF Attached] ${tpl.subject}`;
+      fullHtml = wrapEmailHtml(tpl);
+    } else {
+      subject = `[Thinkable Vault Verified] Live Legal Instrument Email Dispatch Test · ${new Date().toLocaleDateString('en-IN')}`;
+      const bodyContent = `
+        <p style="font-size:15px;color:#1e293b;line-height:1.6">
+          Hello <b>${name}</b>,
+        </p>
+        <p style="font-size:14px;color:#334155;line-height:1.6">
+          This is an official verification notice confirming that your <b>Thinkable Agreement Vault</b> automated email dispatcher is live and functioning in production.
+        </p>
+        <div style="background:#f8fafc;border:1px solid #e2e8f0;border-left:4px solid #4361ee;border-radius:8px;padding:12px 14px;margin:14px 0">
+          <div style="font-size:12px;font-weight:700;color:#64748b;text-transform:uppercase;letter-spacing:0.05em">Dispatch Engine</div>
+          <div style="font-size:14px;font-weight:800;color:#0f172a;margin-top:2px">
+            ${config.resendApiKey ? 'Resend High-Speed Cloud API' : (config.smtpUser ? 'Native Secure Gmail SMTP' : 'Local Vault Simulation Engine')}
+          </div>
+          <div style="font-size:12px;color:#64748b;margin-top:4px">
+            Timestamp: ${new Date().toISOString()} · Recipient: ${to}
+          </div>
         </div>
-        <div style="font-size:12px;color:#64748b;margin-top:4px">
-          Timestamp: ${new Date().toISOString()} · Recipient: ${to}
-        </div>
-      </div>
-      <p style="font-size:13px;color:#64748b;line-height:1.6">
-        Every digital promissory note, 6-month repayment schedule, and settlement receipt created in your vault will now be automatically sealed and dispatched to this address.
-      </p>
-    `;
-    const fullHtml = wrapEmailHtml({
-      title: 'Thinkable Vault Live Dispatch Test',
-      preheader: 'Verification of your automated legal contract dispatch engine.',
-      badge: 'LIVE DISPATCH VERIFIED',
-      badgeColor: '#10b981',
-      bodyContent,
-      actionUrl: config.appUrl,
-      actionText: 'Open Thinkable Vault',
-      footerNote: 'This is an automated legal compliance verification message generated by Thinkable Vault.'
-    });
+        <p style="font-size:13px;color:#64748b;line-height:1.6">
+          Every digital promissory note, repayment schedule, and settlement receipt created in your vault will now be automatically sealed with a PDF copy attached.
+        </p>
+      `;
+      fullHtml = wrapEmailHtml({
+        title: 'Thinkable Vault Live Dispatch Test',
+        preheader: 'Verification of your automated legal contract dispatch engine.',
+        badge: 'LIVE DISPATCH VERIFIED',
+        badgeColor: '#10b981',
+        bodyContent,
+        actionUrl: config.appUrl,
+        actionText: 'Open Thinkable Vault',
+        footerNote: 'This is an automated legal compliance verification message generated by Thinkable Vault.'
+      });
+    }
 
     let status = 'logged_simulated';
     let provider = 'simulated';
@@ -1193,7 +1492,8 @@ const mailer = {
           from: fromAddress,
           to,
           subject,
-          html: fullHtml
+          html: fullHtml,
+          attachments
         });
         status = 'sent';
         provider = 'resend';
@@ -1203,7 +1503,8 @@ const mailer = {
         status = 'failed';
         provider = 'resend';
       }
-    } else if (config.smtpUser && config.smtpPass) {
+    }
+    if (status !== 'sent' && config.smtpUser && config.smtpPass) {
       try {
         await sendViaNativeSmtp({
           host: config.smtpHost,
@@ -1213,10 +1514,12 @@ const mailer = {
           from: config.smtpFrom,
           to,
           subject,
-          html: fullHtml
+          html: fullHtml,
+          attachments
         });
         status = 'sent';
-        provider = 'gmail_smtp';
+        provider = config.smtpHost.includes('gmail') ? 'gmail_smtp' : 'custom_smtp';
+        errorMsg = null;
       } catch (err) {
         errorMsg = err.message;
         status = 'failed';
@@ -1227,7 +1530,7 @@ const mailer = {
     const record = {
       id: notifId,
       agreementId: null,
-      type: 'dispatch_test',
+      type: isLoanSample ? 'dispatch_loan_pdf_sample' : 'dispatch_test',
       recipientEmail: to,
       recipientName: name,
       recipientVaultId: null,
@@ -1235,7 +1538,7 @@ const mailer = {
       status,
       provider,
       errorMessage: errorMsg,
-      metadata: { messageId, previewUrl: `/api/emails/preview/${notifId}` },
+      metadata: { messageId, attachment: attachmentName, previewUrl: `/api/emails/preview/${notifId}` },
       createdAt: Date.now(),
       sentAt: status === 'sent' ? Date.now() : null
     };
@@ -1249,6 +1552,7 @@ const mailer = {
       status,
       provider,
       messageId,
+      attachment: attachmentName,
       recipient: to,
       error: errorMsg,
       hasApiKey: !!config.resendApiKey,

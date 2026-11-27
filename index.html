@@ -1285,8 +1285,9 @@ canvas.pad-canvas {
     </div>
 
     <!-- Auth Tabs -->
-    <div style="display:flex;background:var(--bg);padding:4px;border-radius:10px;border:1px solid var(--border);margin-bottom:16px">
+    <div style="display:flex;background:var(--bg);padding:4px;border-radius:10px;border:1px solid var(--border);margin-bottom:16px;gap:4px">
       <button id="tabAuthSignIn" class="full btn-sm" style="border:none;border-radius:7px;background:var(--paper);font-weight:700;box-shadow:var(--shadow)">Sign In</button>
+      <button id="tabAuthPhone" class="full btn-sm" style="border:none;border-radius:7px;background:transparent;color:var(--tx-muted)">Phone OTP</button>
       <button id="tabAuthRegister" class="full btn-sm" style="border:none;border-radius:7px;background:transparent;color:var(--tx-muted)">Create Account</button>
     </div>
 
@@ -1310,6 +1311,42 @@ canvas.pad-canvas {
 
       <div style="margin-top:16px">
         <button class="btn-primary full" id="btnSubmitLogin" style="padding:11px;font-weight:800">Sign In to Vault</button>
+      </div>
+    </div>
+
+    <!-- Phone OTP Pane -->
+    <div id="panePhone" style="display:none">
+      <div id="phoneOtpAlert" style="display:none;padding:10px 12px;border-radius:8px;font-size:12.5px;margin-bottom:14px;background:var(--err-bg);color:var(--err);border:1px solid var(--err-border)"></div>
+
+      <label style="margin-top:0">Mobile Number (India +91)</label>
+      <div style="display:flex;gap:8px;align-items:center">
+        <span style="padding:10px 12px;border:1px solid var(--border);border-radius:10px;background:var(--pill);font-weight:700;font-size:13px;color:var(--tx)">+91</span>
+        <input id="inOtpPhone" type="tel" maxlength="10" inputmode="numeric" placeholder="98XXXXXXXX" style="flex:1">
+      </div>
+
+      <div id="phoneOtpStep2" style="display:none;margin-top:12px">
+        <div id="phoneOtpPreviewBanner" style="display:none;padding:9px 12px;border-radius:8px;font-size:12px;margin-bottom:10px;background:#ecfdf5;color:#065f46;border:1px solid #a7f3d0"></div>
+
+        <label style="margin-top:0">Enter 6-Digit OTP</label>
+        <input id="inOtpCode" type="text" maxlength="6" inputmode="numeric" placeholder="6-digit OTP" style="letter-spacing:0.25em;font-weight:800;font-size:16px;text-align:center">
+
+        <div id="phoneOtpNewUserFields" style="display:none;margin-top:10px">
+          <label style="margin-top:0">Full Legal Name (for new account)</label>
+          <input id="inOtpName" placeholder="e.g. Ajay Kumar">
+          <label>Optional Email (to also get PDF agreements in Gmail)</label>
+          <input id="inOtpEmail" type="email" placeholder="e.g. name@gmail.com">
+        </div>
+
+        <div style="margin-top:14px;display:flex;gap:8px">
+          <button class="btn-primary full" id="btnVerifyPhoneOtp" style="padding:11px;font-weight:800">Verify OTP &amp; Enter Vault</button>
+        </div>
+      </div>
+
+      <div style="margin-top:14px">
+        <button class="btn-primary full" id="btnSendPhoneOtp" style="padding:11px;font-weight:800">Send 6-Digit OTP</button>
+      </div>
+      <div class="muted" style="font-size:11px;margin-top:10px;line-height:1.45">
+        Quick sign-in &amp; registration using your 10-digit mobile number. A permanent Vault ID is auto-linked.
       </div>
     </div>
 
@@ -2741,21 +2778,35 @@ async function fetchAgreementFromServer(id) {
 /* ─── Dedicated Auth Modal Logic ─── */
 function setupAuthModal() {
   const tabSignIn = document.getElementById('tabAuthSignIn');
+  const tabPhone = document.getElementById('tabAuthPhone');
   const tabRegister = document.getElementById('tabAuthRegister');
   const paneSignIn = document.getElementById('paneSignIn');
+  const panePhone = document.getElementById('panePhone');
   const paneRegister = document.getElementById('paneRegister');
   const modal = document.getElementById('authModal');
   const btnClose = document.getElementById('btnCloseAuthModal');
 
   if (!tabSignIn || !modal) return;
 
+  const setActiveAuthTab = (target) => {
+    const pairs = [
+      [tabSignIn, paneSignIn, target === 'signin'],
+      [tabPhone, panePhone, target === 'phone'],
+      [tabRegister, paneRegister, target === 'register']
+    ];
+    for (const [btn, pane, active] of pairs) {
+      if (!btn || !pane) continue;
+      btn.style.background = active ? 'var(--paper)' : 'transparent';
+      btn.style.fontWeight = active ? '700' : '500';
+      btn.style.color = active ? 'var(--tx)' : 'var(--tx-muted)';
+      btn.style.boxShadow = active ? 'var(--shadow)' : 'none';
+      pane.style.display = active ? 'block' : 'none';
+    }
+  };
+
   window.openAuthModal = (initialTab = 'signin') => {
     modal.style.display = 'flex';
-    if (initialTab === 'register') {
-      tabRegister.click();
-    } else {
-      tabSignIn.click();
-    }
+    setActiveAuthTab(initialTab);
   };
 
   window.closeAuthModal = () => {
@@ -2767,31 +2818,110 @@ function setupAuthModal() {
     if (e.target.id === 'authModal') window.closeAuthModal();
   };
 
-  tabSignIn.onclick = () => {
-    tabSignIn.style.background = 'var(--paper)';
-    tabSignIn.style.fontWeight = '700';
-    tabSignIn.style.color = 'var(--tx)';
-    tabSignIn.style.boxShadow = 'var(--shadow)';
-    tabRegister.style.background = 'transparent';
-    tabRegister.style.fontWeight = '500';
-    tabRegister.style.color = 'var(--tx-muted)';
-    tabRegister.style.boxShadow = 'none';
-    paneSignIn.style.display = 'block';
-    paneRegister.style.display = 'none';
-  };
+  tabSignIn.onclick = () => setActiveAuthTab('signin');
+  if (tabPhone) tabPhone.onclick = () => setActiveAuthTab('phone');
+  tabRegister.onclick = () => setActiveAuthTab('register');
 
-  tabRegister.onclick = () => {
-    tabRegister.style.background = 'var(--paper)';
-    tabRegister.style.fontWeight = '700';
-    tabRegister.style.color = 'var(--tx)';
-    tabRegister.style.boxShadow = 'var(--shadow)';
-    tabSignIn.style.background = 'transparent';
-    tabSignIn.style.fontWeight = '500';
-    tabSignIn.style.color = 'var(--tx-muted)';
-    tabSignIn.style.boxShadow = 'none';
-    paneSignIn.style.display = 'none';
-    paneRegister.style.display = 'block';
-  };
+  // Phone + OTP Auth Flow
+  let currentOtpToken = '';
+  const btnSendOtp = document.getElementById('btnSendPhoneOtp');
+  const btnVerifyOtp = document.getElementById('btnVerifyPhoneOtp');
+  if (btnSendOtp) {
+    btnSendOtp.onclick = async () => {
+      const alertBox = document.getElementById('phoneOtpAlert');
+      const previewBanner = document.getElementById('phoneOtpPreviewBanner');
+      if (alertBox) alertBox.style.display = 'none';
+      if (previewBanner) previewBanner.style.display = 'none';
+
+      const phone = (document.getElementById('inOtpPhone')?.value || '').replace(/[^0-9]/g, '');
+      if (!/^[6-9]\d{9}$/.test(phone)) {
+        if (alertBox) { alertBox.textContent = 'Enter a valid 10-digit Indian mobile number.'; alertBox.style.display = 'block'; }
+        return;
+      }
+      btnSendOtp.disabled = true;
+      btnSendOtp.textContent = 'Sending OTP...';
+      try {
+        const res = await fetch(apiUrl('/api/auth/send-otp'), {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ phone })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.ok) {
+          if (alertBox) { alertBox.textContent = data.error || 'Could not send OTP.'; alertBox.style.display = 'block'; }
+          btnSendOtp.disabled = false;
+          btnSendOtp.textContent = 'Send 6-Digit OTP';
+          return;
+        }
+        currentOtpToken = data.otpToken || '';
+        const step2 = document.getElementById('phoneOtpStep2');
+        const newFields = document.getElementById('phoneOtpNewUserFields');
+        if (step2) step2.style.display = 'block';
+        if (newFields) newFields.style.display = data.isNewUser ? 'block' : 'none';
+        if (previewBanner) {
+          if (data.previewOtp) {
+            previewBanner.innerHTML = `<b>Test OTP:</b> <code style="font-size:14px;font-weight:900">${esc(data.previewOtp)}</code><div style="font-size:11px;margin-top:3px;opacity:0.9">${esc(data.message || '')}</div>`;
+          } else {
+            previewBanner.textContent = data.message || `OTP sent via SMS to +91 ${phone}.`;
+          }
+          previewBanner.style.display = 'block';
+        }
+        btnSendOtp.disabled = false;
+        btnSendOtp.textContent = 'Resend OTP';
+      } catch {
+        if (alertBox) { alertBox.textContent = 'Network error sending OTP.'; alertBox.style.display = 'block'; }
+        btnSendOtp.disabled = false;
+        btnSendOtp.textContent = 'Send 6-Digit OTP';
+      }
+    };
+  }
+  if (btnVerifyOtp) {
+    btnVerifyOtp.onclick = async () => {
+      const alertBox = document.getElementById('phoneOtpAlert');
+      if (alertBox) alertBox.style.display = 'none';
+      const phone = (document.getElementById('inOtpPhone')?.value || '').replace(/[^0-9]/g, '');
+      const otp = (document.getElementById('inOtpCode')?.value || '').trim();
+      const fullName = (document.getElementById('inOtpName')?.value || '').trim();
+      const email = (document.getElementById('inOtpEmail')?.value || '').trim();
+      if (!/^\d{6}$/.test(otp)) {
+        if (alertBox) { alertBox.textContent = 'Enter the 6-digit OTP code.'; alertBox.style.display = 'block'; }
+        return;
+      }
+      btnVerifyOtp.disabled = true;
+      btnVerifyOtp.textContent = 'Verifying OTP...';
+      try {
+        const res = await fetch(apiUrl('/api/auth/verify-otp'), {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ phone, otp, otpToken: currentOtpToken, fullName, email })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.ok) {
+          if (alertBox) { alertBox.textContent = data.error || 'OTP verification failed.'; alertBox.style.display = 'block'; }
+          btnVerifyOtp.disabled = false;
+          btnVerifyOtp.textContent = 'Verify OTP & Enter Vault';
+          return;
+        }
+        authToken = data.token;
+        currentUser = data.user;
+        localStorage.setItem(AUTH_TOKEN_KEY, authToken);
+        localStorage.setItem(AUTH_USER_KEY, JSON.stringify(currentUser));
+        activeProfile = currentUser.fullName;
+        window.closeAuthModal();
+        showToast(`Phone verified! Welcome, ${currentUser.fullName} (${currentUser.vaultId})`);
+        updateHeaderUser();
+        initSSE();
+        await loadUserContacts();
+        await syncWithServer();
+        renderDashboard();
+        checkAutoTour();
+      } catch {
+        if (alertBox) { alertBox.textContent = 'Network error verifying OTP.'; alertBox.style.display = 'block'; }
+        btnVerifyOtp.disabled = false;
+        btnVerifyOtp.textContent = 'Verify OTP & Enter Vault';
+      }
+    };
+  }
 
   const doLogin = async (username, password) => {
     const alertBox = document.getElementById('loginAlert');
@@ -3354,6 +3484,24 @@ function renderProfileSectionHtml() {
             <button type="button" class="btn-danger full" id="btnProfLogout" style="margin-top:6px;padding:10px;font-weight:700">Sign Out</button>
           </div>
         </div>
+
+        ${(currentUser.email || '').toLowerCase() === 'ajaykumarmahto803@gmail.com' ? `
+          <div class="profile-card" id="founderAdminCard" style="border:1px solid var(--brand);background:linear-gradient(180deg, rgba(67,97,238,0.03), var(--paper))">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px">
+              <div style="font-weight:800;font-size:15px;color:var(--brand)">Founder: Registered Users &amp; Updates</div>
+              <button type="button" class="btn-sm" id="btnFounderLoadUsers" style="font-size:11px;padding:4px 10px">Refresh</button>
+            </div>
+            <div id="founderUsersSummary" class="muted" style="font-size:12px;margin-bottom:10px">Loading registered accounts...</div>
+            <div id="founderUsersList" style="max-height:190px;overflow:auto;display:grid;gap:6px;margin-bottom:14px"></div>
+
+            <div style="border-top:1px solid var(--border);padding-top:12px">
+              <div style="font-weight:700;font-size:13px;color:var(--tx);margin-bottom:6px">Send Platform Update to Registered Users</div>
+              <input id="founderBroadcastSubj" placeholder="Email Subject (e.g. Thinkable Vault Update)" style="margin-bottom:6px">
+              <textarea id="founderBroadcastMsg" rows="2" placeholder="Write announcement or update to send via email..." style="margin-bottom:8px"></textarea>
+              <button type="button" class="btn-primary full" id="btnFounderSendBroadcast" style="padding:9px;font-weight:700;font-size:12.5px">Email Update to All Registered Users</button>
+            </div>
+          </div>
+        ` : ''}
       </div>
     </div>
   `;
@@ -3777,6 +3925,69 @@ function renderDashboard() {
         bSaveProf.disabled = false;
         bSaveProf.textContent = 'Save Profile & UPI Details';
       };
+    }
+
+    // Founder Registered Users Directory & Broadcast
+    const founderListBox = document.getElementById('founderUsersList');
+    const founderSummary = document.getElementById('founderUsersSummary');
+    const loadFounderUsers = async () => {
+      if (!founderListBox || !founderSummary) return;
+      try {
+        const res = await fetch(apiUrl('/api/admin/users'), {
+          headers: { 'Authorization': `Bearer ${authToken}` }
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.ok) {
+          founderSummary.textContent = data.error || 'Could not load directory.';
+          return;
+        }
+        const cloudNote = data.cloudConnected ? 'Neon Cloud DB' : 'Server Temp Cache (fix NEON_CONNECTION_STRING in Vercel for persistent list)';
+        founderSummary.innerHTML = `<b>${data.total}</b> registered account(s) &middot; ${cloudNote}`;
+        founderListBox.innerHTML = (data.users || []).map(u => `
+          <div style="padding:8px 10px;border:1px solid var(--border);border-radius:8px;background:var(--paper);font-size:12px">
+            <div style="display:flex;justify-content:space-between;font-weight:700;color:var(--tx)">
+              <span>${esc(u.fullName)}</span>
+              <span class="vault-id-pill" style="font-size:10px;padding:1px 6px">${esc(u.vaultId)}</span>
+            </div>
+            <div class="muted" style="font-size:11px;margin-top:2px">${esc(u.email || 'No email')} ${u.phone ? '&middot; +91 ' + esc(u.phone) : ''}</div>
+          </div>
+        `).join('') || '<div class="muted" style="font-size:12px">No registered users yet.</div>';
+      } catch {
+        founderSummary.textContent = 'Failed to fetch directory.';
+      }
+    };
+    if (founderListBox) {
+      loadFounderUsers();
+      const bRefreshUsers = document.getElementById('btnFounderLoadUsers');
+      if (bRefreshUsers) bRefreshUsers.onclick = loadFounderUsers;
+      const bSendCast = document.getElementById('btnFounderSendBroadcast');
+      if (bSendCast) {
+        bSendCast.onclick = async () => {
+          const subject = document.getElementById('founderBroadcastSubj')?.value.trim() || '[Thinkable Vault] Platform Update';
+          const message = document.getElementById('founderBroadcastMsg')?.value.trim();
+          if (!message) return showToast('Enter an update message first.');
+          bSendCast.disabled = true;
+          bSendCast.textContent = 'Sending Broadcast...';
+          try {
+            const res = await fetch(apiUrl('/api/admin/broadcast'), {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${authToken}` },
+              body: JSON.stringify({ subject, message, recipientEmail: 'ALL' })
+            });
+            const data = await res.json().catch(() => ({}));
+            if (res.ok && data.ok) {
+              showToast(`Broadcast queued for ${data.queuedCount} user(s).`);
+              document.getElementById('founderBroadcastMsg').value = '';
+            } else {
+              showToast(data.error || 'Broadcast failed.');
+            }
+          } catch {
+            showToast('Network error sending broadcast.');
+          }
+          bSendCast.disabled = false;
+          bSendCast.textContent = 'Email Update to All Registered Users';
+        };
+      }
     }
   }
 

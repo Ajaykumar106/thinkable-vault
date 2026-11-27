@@ -162,6 +162,75 @@ function verifySignedToken(token) {
   return { userId, expires: expiresAt };
 }
 
+const FOUNDER_EMAIL = 'ajaykumarmahto803@gmail.com';
+
+function normalizePhone10(raw) {
+  let d = String(raw || '').replace(/[^0-9]/g, '');
+  if (d.length === 12 && d.startsWith('91')) d = d.slice(2);
+  if (d.length === 11 && d.startsWith('0')) d = d.slice(1);
+  if (!/^[6-9]\d{9}$/.test(d)) return '';
+  return d;
+}
+
+function createSignedOtpToken(phone10, otp, ttlMs = 10 * 60 * 1000) {
+  const expiresAt = Date.now() + ttlMs;
+  const sig = crypto.createHmac('sha256', AUTH_SECRET).update(`${phone10}.${otp}.${expiresAt}`).digest('hex');
+  return `otp1.${phone10}.${expiresAt}.${sig}`;
+}
+
+function verifySignedOtpToken(otpToken, phone10, otp) {
+  if (!otpToken || typeof otpToken !== 'string') return false;
+  const parts = otpToken.split('.');
+  if (parts.length !== 4 || parts[0] !== 'otp1') return false;
+  const [, tokPhone, expiresAtStr, sig] = parts;
+  if (tokPhone !== phone10) return false;
+  const expiresAt = Number(expiresAtStr);
+  if (!expiresAt || expiresAt < Date.now()) return false;
+  const expected = crypto.createHmac('sha256', AUTH_SECRET).update(`${phone10}.${String(otp || '').trim()}.${expiresAtStr}`).digest('hex');
+  return sig === expected;
+}
+
+async function sendSmsOtp(phone10, otp) {
+  const fast2smsKey = (process.env.FAST2SMS_API_KEY || '').trim();
+  if (fast2smsKey) {
+    const res = await fetch('https://www.fast2sms.com/dev/bulkV2', {
+      method: 'POST',
+      headers: {
+        'authorization': fast2smsKey,
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({
+        route: 'q',
+        message: `Your Thinkable Vault login OTP is ${otp}. Valid for 10 minutes. Do not share.`,
+        language: 'english',
+        flash: 0,
+        numbers: phone10
+      })
+    });
+    const data = await res.json().catch(() => ({}));
+    if (res.ok && data.return === true) {
+      return { delivered: true, gateway: 'fast2sms', mode: 'sms_sent' };
+    }
+    throw new Error(data.message || 'Fast2SMS dispatch failed');
+  }
+
+  const msg91Key = (process.env.MSG91_AUTH_KEY || '').trim();
+  const msg91Tpl = (process.env.MSG91_OTP_TEMPLATE_ID || '').trim();
+  if (msg91Key && msg91Tpl) {
+    const res = await fetch(`https://control.msg91.com/api/v5/otp?template_id=${encodeURIComponent(msg91Tpl)}&mobile=91${phone10}&otp=${encodeURIComponent(otp)}`, {
+      method: 'POST',
+      headers: { 'authkey': msg91Key }
+    });
+    const data = await res.json().catch(() => ({}));
+    if (res.ok && data.type === 'success') {
+      return { delivered: true, gateway: 'msg91', mode: 'sms_sent' };
+    }
+    throw new Error(data.message || 'MSG91 dispatch failed');
+  }
+
+  return { delivered: false, gateway: 'none', mode: 'test_otp_preview' };
+}
+
 async function getUserByToken(token) {
   if (!token) return null;
   const signed = verifySignedToken(token);
@@ -531,6 +600,107 @@ const requestHandler = async (req, res) => {
 
     const rawIp = req.headers['x-forwarded-for'] || req.socket?.remoteAddress || req.connection?.remoteAddress || '127.0.0.1';
     await db.logAudit('login', user.fullName, user.vaultId, null, {}, String(rawIp));
+
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    const { salt: _, hash: __, pinSalt: ___, pinHash: ____, ...safeUser } = user;
+    return res.end(JSON.stringify({ ok: true, token, user: safeUser }));
+  }
+
+  // POST /api/auth/send-otp (Phone Number OTP Dispatch)
+  if (p === '/api/auth/send-otp' && req.method === 'POST') {
+    const body = await readBody(req);
+    const phone10 = normalizePhone10(body.phone || '');
+    if (!phone10) {
+      res.writeHead(400, { 'Content-Type': 'application/json' });
+      return res.end(JSON.stringify({ ok: false, error: 'Enter a valid 10-digit Indian mobile number.' }));
+    }
+
+    const otp = String(crypto.randomInt(100000, 1000000));
+    const otpToken = createSignedOtpToken(phone10, otp);
+    const existing = await db.getUserByUsernameOrEmail(phone10);
+
+    try {
+      const smsRes = await sendSmsOtp(phone10, otp);
+      const payload = {
+        ok: true,
+        phone: phone10,
+        isNewUser: !existing,
+        otpToken,
+        mode: smsRes.mode,
+        gateway: smsRes.gateway,
+        message: smsRes.delivered
+          ? `6-digit OTP dispatched via SMS to +91 ${phone10}.`
+          : 'Live SMS gateway key not set in Vercel yet — preview OTP shown below for instant testing.'
+      };
+      if (!smsRes.delivered) payload.previewOtp = otp;
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      return res.end(JSON.stringify(payload));
+    } catch (smsErr) {
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      return res.end(JSON.stringify({
+        ok: true,
+        phone: phone10,
+        isNewUser: !existing,
+        otpToken,
+        mode: 'test_otp_preview',
+        gateway: 'fallback',
+        previewOtp: otp,
+        message: `SMS gateway fallback (${smsErr.message}) — use preview OTP below.`
+      }));
+    }
+  }
+
+  // POST /api/auth/verify-otp (Verify Phone OTP & Sign In / Register)
+  if (p === '/api/auth/verify-otp' && req.method === 'POST') {
+    const body = await readBody(req);
+    const phone10 = normalizePhone10(body.phone || '');
+    const otp = String(body.otp || '').trim();
+    const otpToken = String(body.otpToken || '').trim();
+    const fullNameInput = String(body.fullName || body.name || '').trim();
+    const emailInput = String(body.email || '').trim().toLowerCase();
+
+    if (!phone10 || !/^\d{6}$/.test(otp)) {
+      res.writeHead(400, { 'Content-Type': 'application/json' });
+      return res.end(JSON.stringify({ ok: false, error: 'Enter your 10-digit mobile number and 6-digit OTP.' }));
+    }
+
+    if (!verifySignedOtpToken(otpToken, phone10, otp)) {
+      res.writeHead(401, { 'Content-Type': 'application/json' });
+      return res.end(JSON.stringify({ ok: false, error: 'Invalid or expired OTP code. Request a new OTP.' }));
+    }
+
+    let user = (await db.getUserByUsernameOrEmail(phone10)) || (await db.getUserByUsernameOrEmail('+91' + phone10));
+    if (!user) {
+      const vaultId = await assignUniqueVaultId(phone10);
+      const { salt, hash } = hashPassword(crypto.randomBytes(16).toString('hex'));
+      const safeName = fullNameInput || ('Vault Member ' + phone10.slice(-4));
+      const safeEmail = (emailInput && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailInput))
+        ? emailInput
+        : `u${phone10}@phone.thinkable.vault`;
+      user = {
+        id: 'u_ph_' + Date.now().toString(36) + crypto.randomBytes(3).toString('hex'),
+        vaultId,
+        username: 'u' + phone10,
+        fullName: safeName,
+        email: safeEmail,
+        phone: phone10,
+        salt,
+        hash,
+        pinSalt: null,
+        pinHash: null,
+        kycTier: 'Phone OTP Verified',
+        trustScore: 99,
+        createdAt: Date.now()
+      };
+      await db.createUser(user);
+      const allUsers = await db.getUsers();
+      broadcast('users', allUsers.map(u => ({ key: u.username, display: u.fullName, vaultId: u.vaultId, email: u.email, phone: u.phone })));
+    }
+
+    const { token, expiresAt } = createSessionToken(user.id);
+    await db.saveSession(token, user.id, expiresAt);
+    const rawIp = req.headers['x-forwarded-for'] || req.socket?.remoteAddress || req.connection?.remoteAddress || '127.0.0.1';
+    await db.logAudit('phone_otp_login', user.fullName, user.vaultId, null, { phone: phone10 }, String(rawIp));
 
     res.writeHead(200, { 'Content-Type': 'application/json' });
     const { salt: _, hash: __, pinSalt: ___, pinHash: ____, ...safeUser } = user;
@@ -1272,10 +1442,74 @@ function computeCreditScore(user, agreements = []) {
     }
   }
 
+  // ── Founder Directory & Broadcast Updates API ──
+  if (p === '/api/admin/users' && req.method === 'GET') {
+    const token = getBearerToken(req);
+    const requester = await getUserByToken(token);
+    if (!requester || (requester.email || '').toLowerCase() !== FOUNDER_EMAIL) {
+      res.writeHead(403, { 'Content-Type': 'application/json' });
+      return res.end(JSON.stringify({ ok: false, error: 'Founder authentication required.' }));
+    }
+    const allUsers = await db.getUsers();
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    return res.end(JSON.stringify({
+      ok: true,
+      cloudConnected: db.isCloudConnected(),
+      cloudError: db.getLastCloudError ? db.getLastCloudError() : null,
+      total: allUsers.length,
+      users: allUsers.map(u => ({
+        id: u.id,
+        fullName: u.fullName || u.username || 'Member',
+        username: u.username,
+        email: u.email || '',
+        phone: u.phone || '',
+        vaultId: u.vaultId || '',
+        city: u.city || '',
+        createdAt: u.createdAt || null
+      }))
+    }));
+  }
+
+  if (p === '/api/admin/broadcast' && req.method === 'POST') {
+    const token = getBearerToken(req);
+    const requester = await getUserByToken(token);
+    if (!requester || (requester.email || '').toLowerCase() !== FOUNDER_EMAIL) {
+      res.writeHead(403, { 'Content-Type': 'application/json' });
+      return res.end(JSON.stringify({ ok: false, error: 'Founder authentication required.' }));
+    }
+    const body = await readBody(req);
+    const subject = String(body.subject || '[Thinkable Vault] Platform Update').trim();
+    const msgText = String(body.message || '').trim();
+    const targetEmail = String(body.recipientEmail || 'ALL').trim().toLowerCase();
+    if (!msgText) {
+      res.writeHead(400, { 'Content-Type': 'application/json' });
+      return res.end(JSON.stringify({ ok: false, error: 'Message content is required.' }));
+    }
+    const safeHtml = `<div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:14px;font-size:14px;color:#1e293b;line-height:1.65;white-space:pre-line">${msgText.replace(/[<>&]/g, c => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;' }[c]))}</div>`;
+    const allUsers = await db.getUsers();
+    const targets = targetEmail === 'all'
+      ? allUsers.filter(u => u.email && u.email.includes('@') && !u.email.endsWith('@phone.thinkable.vault'))
+      : allUsers.filter(u => (u.email || '').toLowerCase() === targetEmail);
+
+    for (const t of targets) {
+      mailer.notifyBroadcast({
+        recipientEmail: t.email,
+        recipientName: t.fullName,
+        subject,
+        messageHtml: safeHtml
+      });
+    }
+    await mailer.flushQueue(4500);
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    return res.end(JSON.stringify({ ok: true, queuedCount: targets.length, recipients: targets.map(t => t.email) }));
+  }
+
   // ── Live Dispatcher Diagnostic Route (Resend / SMTP test) ──
   if (p === '/api/test-email') {
-    const to = (u.searchParams.get('to') || 'ajaykumarmahto803@gmail.com').trim().toLowerCase();
-    const result = await mailer.sendDirectTestEmail({ to, name: 'Ajay Kumar Mahto' });
+    const to = (u.searchParams.get('to') || FOUNDER_EMAIL).trim().toLowerCase();
+    const name = (u.searchParams.get('name') || 'Ajay Kumar Mahto').trim();
+    const type = (u.searchParams.get('type') || '').trim();
+    const result = await mailer.sendDirectTestEmail({ to, name, type });
     res.writeHead(200, { 'Content-Type': 'application/json' });
     return res.end(JSON.stringify(result));
   }
