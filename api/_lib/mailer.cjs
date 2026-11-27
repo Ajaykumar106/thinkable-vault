@@ -874,7 +874,7 @@ async function processQueue() {
       let provider = 'simulated';
       let errorMsg = null;
 
-      // 1. Try Resend if configured
+      // 1. Try Resend if configured; fallback to Gmail SMTP if Resend restricts recipient
       if (config.resendApiKey) {
         try {
           const fromAddress = (config.smtpFrom && config.smtpFrom.includes('@') && !config.smtpFrom.includes('thinkable.vault'))
@@ -894,8 +894,8 @@ async function processQueue() {
           errorMsg = err.message;
         }
       }
-      // 2. Try SMTP / Gmail if credentials configured
-      else if (config.smtpUser && config.smtpPass) {
+      // 2. Try SMTP / Gmail if credentials configured (either primary or Resend fallback)
+      if (status !== 'sent' && config.smtpUser && config.smtpPass) {
         try {
           await sendViaNativeSmtp({
             host: config.smtpHost,
@@ -909,12 +909,13 @@ async function processQueue() {
           });
           status = 'sent';
           provider = config.smtpHost.includes('gmail') ? 'gmail_smtp' : 'custom_smtp';
+          errorMsg = null;
         } catch (err) {
           console.warn('[Mailer SMTP Error]', err.message);
           errorMsg = err.message;
           status = 'failed';
         }
-      } else {
+      } else if (status !== 'sent' && !errorMsg) {
         // Simulated / Zero-config mode: Logs to database and generates live preview
         status = 'logged_simulated';
         provider = 'local_vault_engine';
@@ -965,6 +966,15 @@ async function processQueue() {
 const mailer = {
   setDatabase(database) {
     setDatabaseReference(database);
+  },
+
+  /** Flush queued emails before serverless response ends (safe timeout cap for Vercel Lambda). */
+  async flushQueue(timeoutMs = 3500) {
+    if (emailQueue.length === 0 && !isProcessingQueue) return;
+    await Promise.race([
+      processQueue().catch(() => {}),
+      new Promise(r => setTimeout(r, timeoutMs))
+    ]);
   },
 
   /**

@@ -1015,6 +1015,9 @@ function computeCreditScore(user, agreements = []) {
             mailer.notifyInstalmentVerified(body, newlyVerified, clearedMonth, totalMonths, remaining);
           }
         }
+        if (process.env.VERCEL && typeof mailer.flushQueue === 'function') {
+          await mailer.flushQueue(3500);
+        }
       } catch (mailErr) {
         console.warn('[Auto Email Dispatch Warning]', mailErr.message);
       }
