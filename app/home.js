@@ -16,7 +16,8 @@ export function renderHome(root, { onOpenDeal, onNewDealWithUser, showToast }) {
 
     for (const d of deals) {
       const { left } = calcDealTotals(d);
-      if (isUserPartyA(d)) owedToYou += left;
+      const isReceiver = d.type === 'work' ? !isUserPartyA(d) : isUserPartyA(d);
+      if (isReceiver) owedToYou += left;
       else youOwe += left;
     }
 

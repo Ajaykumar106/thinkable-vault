@@ -14,9 +14,10 @@ export function renderDealDetail(root, dealId, { onBack, onDealUpdated, showToas
   const refreshDeal = async () => {
     const r = await apiFetch(`/api/agreements/${encodeURIComponent(dealId)}`);
     if (r.ok) {
+      const changed = JSON.stringify(deal) !== JSON.stringify(r.data);
       deal = r.data;
       onDealUpdated(deal);
-      render();
+      if (changed) render();
     }
   };
 

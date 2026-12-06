@@ -42,14 +42,18 @@ export async function apiFetch(path, opts = {}) {
     headers['Content-Type'] = 'application/json';
   }
   if (state.token) headers['Authorization'] = `Bearer ${state.token}`;
-  const res = await fetch(path, { ...opts, headers });
-  const text = await res.text();
-  let data = {};
-  try { data = text ? JSON.parse(text) : {}; } catch { data = { ok: false, error: text || `HTTP ${res.status}` }; }
-  if (res.status === 401 && !path.startsWith('/api/auth/')) {
-    saveSession('', null);
+  try {
+    const res = await fetch(path, { ...opts, headers });
+    const text = await res.text();
+    let data = {};
+    try { data = text ? JSON.parse(text) : {}; } catch { data = { ok: false, error: text || `HTTP ${res.status}` }; }
+    if (res.status === 401 && !path.startsWith('/api/auth/')) {
+      saveSession('', null);
+    }
+    return { ok: res.ok && data.ok !== false, status: res.status, data };
+  } catch (err) {
+    return { ok: false, status: 0, data: { ok: false, error: err?.message || 'Network unavailable' } };
   }
-  return { ok: res.ok && data.ok !== false, status: res.status, data };
 }
 
 export function esc(str) {
