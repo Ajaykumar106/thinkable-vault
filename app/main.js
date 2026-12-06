@@ -31,16 +31,18 @@ async function syncBackend() {
   if (!state.token) return false;
   const me = await apiFetch('/api/auth/me');
   if (!me.ok) {
-    saveSession('', null);
-    return false;
+    if (me.status === 401) saveSession('', null);
+    return Boolean(state.user);
   }
   saveSession(state.token, me.data.user);
-  const [dealsRes, alertsRes] = await Promise.all([
-    apiFetch('/api/agreements'),
-    apiFetch('/api/alerts')
-  ]);
+  const dealsRes = await apiFetch('/api/agreements');
   if (dealsRes.ok && Array.isArray(dealsRes.data)) cacheDealsLocally(dealsRes.data);
-  if (alertsRes.ok && Array.isArray(alertsRes.data.alerts)) state.alerts = alertsRes.data.alerts;
+  apiFetch('/api/alerts').then(alertsRes => {
+    if (alertsRes.ok && Array.isArray(alertsRes.data.alerts)) {
+      state.alerts = alertsRes.data.alerts;
+      if (state.view === 'home') renderApp();
+    }
+  });
   return true;
 }
 

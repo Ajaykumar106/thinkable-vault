@@ -43,7 +43,8 @@ export async function apiFetch(path, opts = {}) {
   }
   if (state.token) headers['Authorization'] = `Bearer ${state.token}`;
   try {
-    const res = await fetch(path, { ...opts, headers });
+    const signal = opts.signal || (typeof AbortSignal !== 'undefined' && AbortSignal.timeout ? AbortSignal.timeout(12000) : undefined);
+    const res = await fetch(path, { ...opts, headers, signal });
     const text = await res.text();
     let data = {};
     try { data = text ? JSON.parse(text) : {}; } catch { data = { ok: false, error: text || `HTTP ${res.status}` }; }
