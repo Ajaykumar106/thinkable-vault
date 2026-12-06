@@ -757,33 +757,54 @@ function buildAgreementPdfBuffer(agr) {
 
   // Installment / Payment Ledger Summary
   curY -= 10;
-  textLine('F2', 10, 44, curY, 'REPAYMENT SCHEDULE & VERIFIED PAYMENTS LEDGER', 0.06, 0.09, 0.16);
+  textLine('F2', 10, 44, curY, 'PAYMENT SCHEDULE & WORK MILESTONES', 0.06, 0.09, 0.16);
   curY -= 14;
   const instList = Array.isArray(a.installments) ? a.installments : [];
   const payList = Array.isArray(a.payments) ? a.payments : [];
+  const msList = Array.isArray(a.milestones) ? a.milestones : [];
   if (instList.length > 0) {
-    for (const inst of instList.slice(0, 6)) {
+    for (const inst of instList.slice(0, 5)) {
       const st = String(inst.status || 'pending').toUpperCase();
-      const row = `Month ${inst.index || inst.month || '-'}: INR ${Number(inst.amount || 0).toLocaleString('en-IN')} | Due: ${inst.dueDate || '-'} | Status: ${st}${inst.utr ? ' | UTR: ' + inst.utr : ''}`;
+      const lbl = inst.label || `Part ${inst.index || inst.month || '-'}`;
+      const row = `${lbl}: INR ${Number(inst.amount || 0).toLocaleString('en-IN')} | Due: ${inst.dueDate || '-'} | Status: ${st}${inst.utr ? ' | UTR: ' + inst.utr : ''}`;
       textLine('F1', 8.8, 48, curY, row.slice(0, 95), 0.22, 0.27, 0.35);
       curY -= 12;
     }
   } else if (payList.length > 0) {
-    for (const pm of payList.slice(0, 6)) {
-      const row = `${pm.date || ''} | INR ${Number(pm.amount || 0).toLocaleString('en-IN')} | Mode: ${pm.mode || 'UPI'} | UTR: ${pm.utr || 'N/A'} | ${pm.verified ? 'VERIFIED' : 'PENDING'}`;
+    for (const pm of payList.slice(0, 5)) {
+      const row = `${pm.date || ''} | INR ${Number(pm.amount || pm.amt || 0).toLocaleString('en-IN')} | Mode: ${pm.mode || 'UPI'} | UTR: ${pm.utr || 'N/A'} | ${pm.verified || pm.status === 'VERIFIED' ? 'VERIFIED' : 'PENDING'}`;
       textLine('F1', 8.8, 48, curY, row.slice(0, 95), 0.22, 0.27, 0.35);
       curY -= 12;
     }
   } else {
-    textLine('F1', 9, 48, curY, 'No repayments logged yet. First verified UTR payment updates this ledger.', 0.42, 0.47, 0.55);
+    textLine('F1', 9, 48, curY, 'No payments logged yet. First verified UTR payment updates this ledger.', 0.42, 0.47, 0.55);
     curY -= 12;
   }
+
+  if (msList.length > 0 && curY > 210) {
+    curY -= 4;
+    const doneMs = msList.filter(m => m.status === 'done' || m.status === 'approved').length;
+    textLine('F2', 9.5, 44, curY, `WORK MILESTONES (${doneMs}/${msList.length} COMPLETED):`, 0.06, 0.09, 0.16);
+    curY -= 12;
+    for (const ms of msList.slice(0, 4)) {
+      if (curY < 165) break;
+      const row = `- ${ms.title || 'Task'} | INR ${Number(ms.amount || 0).toLocaleString('en-IN')} | ${String(ms.status || 'pending').toUpperCase()}${ms.fileName ? ' | File: ' + ms.fileName : ''}`;
+      textLine('F1', 8.5, 48, curY, row.slice(0, 95), 0.22, 0.27, 0.35);
+      curY -= 11;
+    }
+  }
+
+  const sigLabel = (s) => {
+    if (!s) return 'Pending';
+    if (typeof s === 'string') return s.slice(0, 28);
+    return (s.name || 'Signed') + (s.utc ? ' ' + String(s.utc).slice(0, 10) : '');
+  };
 
   // Cryptographic Signature & Legal Seal Footer
   rectFill(42, 74, 511, 78, 0.96, 0.97, 0.99);
   rectStroke(42, 74, 511, 78, 0.78, 0.82, 0.89, 0.8);
   textLine('F2', 9.5, 54, 136, 'CRYPTOGRAPHIC INTEGRITY & EXECUTION SEAL', 0.06, 0.09, 0.16);
-  textLine('F1', 8.5, 54, 121, `Party A E-Sign: ${a.sigA ? 'SIGNED (' + String(a.sigA).slice(0, 28) + ')' : 'Pending'}   |   Party B E-Sign: ${a.sigB ? 'SIGNED (' + String(a.sigB).slice(0, 28) + ')' : 'Pending'}`, 0.22, 0.27, 0.35);
+  textLine('F1', 8.5, 54, 121, `Party A: ${sigLabel(a.sigA)}   |   Party B: ${sigLabel(a.sigB)}`, 0.22, 0.27, 0.35);
   textLine('F1', 8, 54, 106, `SHA-256 Digest: ${digest}`, 0.35, 0.41, 0.50);
   textLine('F1', 8, 54, 91, 'Issued by Thinkable Vault (https://thinkable-vault.vercel.app) under Indian Contract Act 1872 & IT Act Sec 10A.', 0.35, 0.41, 0.50);
   textLine('F1', 7.5, 44, 48, `Generated UTC: ${new Date().toISOString()}   |   Immutable Digital Copy Attached via Automated Mail Engine`, 0.45, 0.50, 0.58);
@@ -1558,6 +1579,76 @@ const mailer = {
       hasApiKey: !!config.resendApiKey,
       timestamp: new Date().toISOString()
     };
+  },
+
+  /**
+   * Direct synchronous dispatch of a Deal/Project PDF directly to an email inbox
+   */
+  async sendDealPdfEmail({ to, deal }) {
+    const config = getConfig();
+    const pdfBuf = buildAgreementPdfBuffer(deal);
+    const safeId = String(deal?.id || 'DEAL').replace(/[^a-zA-Z0-9_-]/g, '');
+    const attachmentName = `Thinkable-Vault-${safeId}.pdf`;
+    const subject = `[Thinkable Vault PDF] ${deal?.title || 'Project Deal'} (${deal?.id || ''})`;
+    const verifiedPaid = (deal?.payments || []).filter(p => p.status === 'VERIFIED').reduce((s, p) => s + Number(p.amt || p.amount || 0), 0);
+    const remaining = Math.max(0, Number(deal?.amount || 0) - verifiedPaid);
+    const bodyContent = `
+      <p style="font-size:15px;color:#1e293b;line-height:1.6">
+        Attached is your official <b>Thinkable Vault PDF Record</b> for <b>${deal?.title || 'Agreement'}</b> (<code>${deal?.id || ''}</code>).
+      </p>
+      <table style="width:100%;border-collapse:collapse;background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;margin:12px 0;font-size:13px">
+        <tr><td style="padding:8px 12px;color:#64748b">Party A</td><td style="padding:8px 12px;font-weight:700">${deal?.partyA || ''} (${deal?.partyAVaultId || ''})</td></tr>
+        <tr><td style="padding:8px 12px;color:#64748b">Party B</td><td style="padding:8px 12px;font-weight:700">${deal?.partyB || ''} (${deal?.partyBVaultId || ''})</td></tr>
+        <tr><td style="padding:8px 12px;color:#64748b">Total Value</td><td style="padding:8px 12px;font-weight:700">₹${Number(deal?.amount || 0).toLocaleString('en-IN')}</td></tr>
+        <tr><td style="padding:8px 12px;color:#64748b">Confirmed Paid / Remaining</td><td style="padding:8px 12px;font-weight:700;color:#059669">₹${verifiedPaid.toLocaleString('en-IN')} paid &middot; ₹${remaining.toLocaleString('en-IN')} left</td></tr>
+      </table>
+      <p style="font-size:13px;color:#475569">The PDF attachment <b>${attachmentName}</b> includes full milestone status, instalment receipts, and SHA-256 verification digest.</p>
+    `;
+    const fullHtml = wrapEmailHtml({
+      title: 'Deal PDF Attached',
+      preheader: `${deal?.id || ''} PDF record attached.`,
+      badge: 'PDF ATTACHED',
+      badgeColor: '#0070ba',
+      bodyContent,
+      actionUrl: config.appUrl,
+      actionText: 'Open Project in Thinkable Vault',
+      footerNote: 'Official PDF copy exported from Thinkable Vault.'
+    });
+
+    const attachments = [{ filename: attachmentName, contentBuffer: pdfBuf, contentType: 'application/pdf' }];
+    let status = 'logged_simulated';
+    let provider = 'simulated';
+    let errorMsg = null;
+    let messageId = null;
+
+    if (config.resendApiKey) {
+      try {
+        const fromAddress = (config.smtpFrom && config.smtpFrom.includes('@') && !config.smtpFrom.includes('thinkable.vault'))
+          ? config.smtpFrom
+          : 'Thinkable Vault <onboarding@resend.dev>';
+        const r = await sendViaResend({ apiKey: config.resendApiKey, from: fromAddress, to, subject, html: fullHtml, attachments });
+        status = 'sent';
+        provider = 'resend';
+        messageId = r.messageId;
+      } catch (err) {
+        errorMsg = err.message;
+        status = 'failed';
+        provider = 'resend';
+      }
+    }
+    if (status !== 'sent' && config.smtpUser && config.smtpPass) {
+      try {
+        await sendViaNativeSmtp({ host: config.smtpHost, port: config.smtpPort, user: config.smtpUser, pass: config.smtpPass, from: config.smtpFrom, to, subject, html: fullHtml, attachments });
+        status = 'sent';
+        provider = config.smtpHost.includes('gmail') ? 'gmail_smtp' : 'custom_smtp';
+        errorMsg = null;
+      } catch (err) {
+        errorMsg = err.message;
+        status = 'failed';
+        provider = 'custom_smtp';
+      }
+    }
+    return { ok: status === 'sent', status, provider, messageId, recipient: to, attachment: attachmentName, pdfBytes: pdfBuf.length, error: errorMsg };
   },
 
   /**

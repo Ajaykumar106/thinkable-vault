@@ -23,7 +23,7 @@
       "destination": "/sw.js"
     },
     {
-      "source": "/((?!api).*)",
+      "source": "/((?!api|app|icons|privacy|terms|manifest|sw).*)",
       "destination": "/index.html"
     }
   ]
