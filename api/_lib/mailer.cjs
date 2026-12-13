@@ -28,7 +28,7 @@ function getConfig() {
     smtpPass: process.env.SMTP_PASS || '',
     smtpFrom: process.env.SMTP_FROM || (process.env.SMTP_USER ? `"Thinkable Vault" <${process.env.SMTP_USER}>` : '"Thinkable Vault" <notifications@thinkable.vault>'),
     resendApiKey: process.env.RESEND_API_KEY || '',
-    appUrl: process.env.APP_URL || 'http://localhost:3000'
+    appUrl: process.env.APP_URL || 'https://thinkable-vault.vercel.app'
   };
 }
 
@@ -42,26 +42,26 @@ function wrapEmailHtml({ title, preheader, badge, badgeColor = '#4361ee', bodyCo
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>${title}</title>
   <style>
-    body { margin:0; padding:0; background-color:#f4f6fb; font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif; color:#1e293b; line-height:1.6; }
+    body { margin:0; padding:0; background-color:#f6f8fb; font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif; color:#0f172a; line-height:1.55; }
     table { border-collapse:collapse; }
-    .wrapper { width:100%; max-width:600px; margin:24px auto; background:#ffffff; border-radius:16px; overflow:hidden; box-shadow:0 10px 30px rgba(0,0,0,0.06); border:1px solid #e2e8f0; }
-    .header { background:linear-gradient(135deg, #1e1b4b 0%, #312e81 50%, #4338ca 100%); padding:32px 28px; text-align:center; color:#ffffff; }
-    .logo-badge { display:inline-flex; align-items:center; gap:8px; background:rgba(255,255,255,0.12); padding:6px 14px; border-radius:99px; font-size:12px; font-weight:700; letter-spacing:0.05em; text-transform:uppercase; margin-bottom:12px; }
-    .title { margin:0; font-size:22px; font-weight:800; letter-spacing:-0.02em; color:#ffffff; }
-    .content { padding:32px 28px; }
-    .pill { display:inline-block; padding:4px 12px; border-radius:99px; font-size:12px; font-weight:800; text-transform:uppercase; letter-spacing:0.04em; background:${badgeColor}15; color:${badgeColor}; margin-bottom:16px; border:1px solid ${badgeColor}30; }
-    .metrics-card { background:#f8fafc; border:1px solid #e2e8f0; border-radius:12px; padding:18px; margin:20px 0; }
-    .metric-row { display:flex; justify-content:space-between; padding:8px 0; border-bottom:1px solid #edf2f7; font-size:13.5px; }
+    .wrapper { width:100%; max-width:560px; margin:20px auto; background:#ffffff; border-radius:12px; overflow:hidden; border:1px solid #e2e8f0; }
+    .header { background:#003087; padding:22px 24px; color:#ffffff; }
+    .logo-badge { font-size:12px; font-weight:700; letter-spacing:0.06em; text-transform:uppercase; color:#bfdbfe; margin-bottom:4px; }
+    .title { margin:0; font-size:20px; font-weight:800; letter-spacing:-0.01em; color:#ffffff; }
+    .content { padding:24px; }
+    .pill { display:inline-block; padding:4px 10px; border-radius:99px; font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:0.04em; background:${badgeColor}18; color:${badgeColor}; margin-bottom:14px; }
+    .metrics-card { background:#f8fafc; border:1px solid #e2e8f0; border-radius:10px; padding:14px 16px; margin:16px 0; }
+    .metric-row { display:flex; justify-content:space-between; padding:7px 0; border-bottom:1px solid #edf2f7; font-size:13px; }
     .metric-row:last-child { border-bottom:none; padding-bottom:0; }
     .metric-label { color:#64748b; font-weight:600; }
     .metric-val { color:#0f172a; font-weight:700; text-align:right; }
-    .amount-hero { text-align:center; padding:22px; background:linear-gradient(180deg, #ecfdf5 0%, #f0fdf4 100%); border:1px solid #bbf7d0; border-radius:14px; margin:20px 0; }
-    .amount-label { font-size:12px; font-weight:800; color:#15803d; text-transform:uppercase; letter-spacing:0.05em; margin-bottom:4px; }
-    .amount-value { font-size:32px; font-weight:900; color:#166534; letter-spacing:-0.03em; }
-    .btn-action { display:inline-block; width:100%; box-sizing:border-box; background:linear-gradient(135deg, #4338ca 0%, #3730a3 100%); color:#ffffff !important; text-align:center; padding:14px 24px; border-radius:10px; font-weight:800; font-size:14px; text-decoration:none; margin:24px 0 12px; box-shadow:0 4px 14px rgba(67,56,202,0.35); }
-    .audit-box { background:#f1f5f9; border-radius:8px; padding:12px 14px; font-size:11.5px; color:#475569; margin-top:20px; font-family:ui-monospace,SFMono-Regular,Consolas,monospace; line-height:1.5; }
-    .footer { background:#f8fafc; padding:24px 28px; text-align:center; font-size:11.5px; color:#94a3b8; border-top:1px solid #e2e8f0; line-height:1.6; }
-    .footer-links { margin-top:10px; }
+    .amount-hero { text-align:center; padding:18px; background:#f8fafc; border:1px solid #e2e8f0; border-radius:10px; margin:16px 0; }
+    .amount-label { font-size:11px; font-weight:700; color:#64748b; text-transform:uppercase; letter-spacing:0.05em; margin-bottom:4px; }
+    .amount-value { font-size:28px; font-weight:800; color:#0f172a; letter-spacing:-0.02em; }
+    .btn-action { display:inline-block; width:100%; box-sizing:border-box; background:#0070ba; color:#ffffff !important; text-align:center; padding:12px 20px; border-radius:99px; font-weight:700; font-size:14px; text-decoration:none; margin:18px 0 8px; }
+    .audit-box { background:#f8fafc; border-radius:8px; padding:10px 12px; font-size:11.5px; color:#64748b; margin-top:16px; line-height:1.5; }
+    .footer { background:#f8fafc; padding:16px 24px; text-align:center; font-size:11.5px; color:#94a3b8; border-top:1px solid #e2e8f0; }
+    .footer-links { margin-top:6px; }
     .footer-links a { color:#64748b; text-decoration:none; margin:0 8px; font-weight:600; }
   </style>
 </head>
@@ -72,22 +72,19 @@ function wrapEmailHtml({ title, preheader, badge, badgeColor = '#4361ee', bodyCo
       <td align="center">
         <div class="wrapper">
           <div class="header">
-            <div class="logo-badge">🛡️ Thinkable Agreement Vault</div>
+            <div class="logo-badge">Thinkable</div>
             <h1 class="title">${title}</h1>
           </div>
           <div class="content">
             ${badge ? `<div class="pill">${badge}</div>` : ''}
             ${bodyContent}
-            ${actionUrl ? `<a href="${actionUrl}" class="btn-action" target="_blank">${actionText || 'View Instrument in Vault →'}</a>` : ''}
+            ${actionUrl ? `<a href="${actionUrl}" class="btn-action" target="_blank">${actionText || 'Open in Thinkable'}</a>` : ''}
             ${footerNote ? `<div class="audit-box">${footerNote}</div>` : ''}
           </div>
           <div class="footer">
-            <div>This automated legal notice was cryptographically sealed by <b>Thinkable Agreement Vault</b>.</div>
-            <div>Valid and legally binding under Section 65B of the Indian Evidence Act, 1872 &amp; Information Technology Act, 2000.</div>
+            <div>Thinkable &middot; Simple Payments &amp; Project Tracker</div>
             <div class="footer-links">
-              <a href="${actionUrl || '#'}">View Instrument</a> • 
-              <a href="${actionUrl || '#'}">Sec 65B Certificate</a> • 
-              <a href="#">Support Desk</a>
+              <a href="${actionUrl || 'https://thinkable-vault.vercel.app'}">Open App</a>
             </div>
           </div>
         </div>
@@ -675,12 +672,18 @@ function buildAgreementPdfBuffer(agr) {
   const ops = [];
   const amtNum = Number(String(a.amount || 0).replace(/[^0-9.]/g, '')) || 0;
   const amtStr = 'INR ' + amtNum.toLocaleString('en-IN');
-  const refId = String(a.id || 'TV-NOTE-001');
-  const title = String(a.title || 'Digital Loan & Promissory Note');
-  const modeLabel = (a.repaymentMode || 'bullet') === 'emi' ? 'Monthly Installment (EMI) Plan' : 'Single / Bullet Maturity';
+  const payList = Array.isArray(a.payments) ? a.payments : [];
+  const verifiedPaid = payList.filter(p => p.status === 'VERIFIED' || p.status === 'PAID').reduce((s, p) => s + Number(p.amt || p.amount || 0), 0);
+  const remaining = Math.max(0, amtNum - verifiedPaid);
+  const refId = String(a.id || 'TV-001');
+  const title = String(a.title || (a.type === 'work' ? 'Work Project Statement' : 'Loan & Payment Receipt'));
+  const modeMap = { half_half: '50/50 Half-Half Split', bullet: 'Full Direct Pay', emi_3: '3 Monthly EMIs', emi_6: '6 Monthly EMIs', emi: 'EMI Plan' };
+  const modeLabel = modeMap[a.repaymentMode] || 'Flexible Plan';
   const createdStr = a.created ? new Date(a.created).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : new Date().toLocaleDateString('en-IN');
-  const dueStr = a.dueDate || 'As Mutually Agreed';
-  const statusStr = a.signed ? 'LEGALLY EXECUTED & SEALED' : 'DRAFT / AWAITING COUNTER-SIGNATURE';
+  const dueStr = a.due || a.dueDate || 'As Agreed';
+  const isSettled = amtNum > 0 && remaining <= 1 && Boolean(a.sigA && a.sigB);
+  const isActive = Boolean(a.signed || (a.sigA && a.sigB));
+  const statusStr = isSettled ? 'PAID & SETTLED' : isActive ? 'ACTIVE' : 'PENDING ACCEPT';
   const digest = String(a.sha256Digest || crypto.createHash('sha256').update(refId + '|' + amtNum + '|' + (a.partyA || '') + '|' + (a.partyB || '')).digest('hex'));
 
   const textLine = (font, size, x, y, str, r = 0.06, g = 0.09, b = 0.16) => {
@@ -693,121 +696,101 @@ function buildAgreementPdfBuffer(agr) {
     ops.push(`q ${lw} w ${r.toFixed(3)} ${g.toFixed(3)} ${b.toFixed(3)} RG ${x} ${y} ${w} ${h} re S Q`);
   };
 
-  // Page outer border
-  rectStroke(28, 28, 539, 786, 0.82, 0.85, 0.90, 1);
+  // Crisp Company Receipt Frame
+  rectStroke(28, 28, 539, 786, 0.85, 0.88, 0.92, 0.9);
 
-  // Header Banner
-  rectFill(28, 738, 539, 76, 0.06, 0.09, 0.16);
-  textLine('F2', 17, 46, 784, 'THINKABLE DIGITAL AGREEMENT VAULT', 1, 1, 1);
-  textLine('F1', 9.5, 46, 766, 'Electronic Promissory Note & Dual-Party Repayment Record (IT Act Sec 10A / Sec 65B)', 0.78, 0.84, 0.95);
-  textLine('F2', 10, 46, 749, `REF: ${refId}   |   DATE: ${createdStr}`, 0.38, 0.72, 0.98);
+  // Header Banner (PayPal Navy)
+  rectFill(28, 744, 539, 70, 0.00, 0.19, 0.53);
+  textLine('F2', 17, 46, 784, 'THINKABLE VAULT', 1, 1, 1);
+  textLine('F1', 9.5, 46, 767, a.type === 'work' ? 'Official Work Project & Payment Receipt' : 'Official Loan & Repayment Receipt', 0.82, 0.89, 0.98);
+  textLine('F2', 10, 46, 752, `Receipt ID: ${refId}   |   Date: ${createdStr}`, 0.95, 0.98, 1);
 
-  // Status Badge Bar
-  rectFill(42, 704, 511, 22, a.signed ? 0.92 : 0.99, a.signed ? 0.98 : 0.95, a.signed ? 0.94 : 0.88);
-  rectStroke(42, 704, 511, 22, a.signed ? 0.06 : 0.85, a.signed ? 0.65 : 0.45, a.signed ? 0.45 : 0.05, 0.8);
-  textLine('F2', 10, 52, 711, `STATUS: ${statusStr}`, a.signed ? 0.02 : 0.70, a.signed ? 0.45 : 0.32, a.signed ? 0.30 : 0.02);
+  // Clean Status Bar
+  rectFill(42, 710, 511, 22, isSettled ? 0.92 : isActive ? 0.92 : 0.99, isSettled ? 0.98 : isActive ? 0.95 : 0.96, isSettled ? 0.94 : isActive ? 0.99 : 0.90);
+  rectStroke(42, 710, 511, 22, isSettled ? 0.05 : 0.25, isSettled ? 0.58 : 0.45, isSettled ? 0.40 : 0.80, 0.7);
+  textLine('F2', 10, 52, 717, `STATUS: ${statusStr}   |   PAID: INR ${verifiedPaid.toLocaleString('en-IN')}   |   LEFT: INR ${remaining.toLocaleString('en-IN')}`, isSettled ? 0.02 : 0.06, isSettled ? 0.45 : 0.20, isSettled ? 0.28 : 0.52);
 
-  // Instrument Title & Principal Box
-  textLine('F2', 13, 44, 676, title.slice(0, 74), 0.06, 0.09, 0.16);
-  rectFill(42, 622, 511, 44, 0.96, 0.97, 0.99);
-  rectStroke(42, 622, 511, 44, 0.80, 0.84, 0.92, 0.8);
-  textLine('F1', 9, 54, 650, 'PRINCIPAL AMOUNT', 0.39, 0.45, 0.55);
-  textLine('F2', 15, 54, 632, amtStr, 0.10, 0.30, 0.78);
-  textLine('F1', 9, 250, 650, 'REPAYMENT PLAN', 0.39, 0.45, 0.55);
-  textLine('F2', 10.5, 250, 633, modeLabel, 0.06, 0.09, 0.16);
-  textLine('F1', 9, 430, 650, 'DUE / MATURITY', 0.39, 0.45, 0.55);
-  textLine('F2', 10.5, 430, 633, dueStr.slice(0, 18), 0.06, 0.09, 0.16);
+  // Title & Big Amount Strip
+  textLine('F2', 14, 44, 682, title.slice(0, 72), 0.06, 0.09, 0.16);
+  rectFill(42, 626, 511, 46, 0.97, 0.98, 0.99);
+  rectStroke(42, 626, 511, 46, 0.85, 0.88, 0.93, 0.8);
+  textLine('F1', 8.5, 54, 656, 'TOTAL VALUE', 0.39, 0.45, 0.55);
+  textLine('F2', 15, 54, 637, amtStr, 0.00, 0.19, 0.53);
+  textLine('F1', 8.5, 240, 656, 'PLAN', 0.39, 0.45, 0.55);
+  textLine('F2', 10.5, 240, 638, modeLabel, 0.06, 0.09, 0.16);
+  textLine('F1', 8.5, 430, 656, 'DUE DATE', 0.39, 0.45, 0.55);
+  textLine('F2', 10.5, 430, 638, String(dueStr).slice(0, 18), 0.06, 0.09, 0.16);
 
-  // Party Cards
-  rectStroke(42, 536, 248, 72, 0.82, 0.85, 0.90, 0.8);
-  textLine('F2', 9, 52, 592, 'PARTY A (LENDER / CREDITOR)', 0.26, 0.38, 0.93);
-  textLine('F2', 11, 52, 575, String(a.partyA || 'Lender').slice(0, 34), 0.06, 0.09, 0.16);
-  textLine('F1', 9, 52, 560, `Vault ID: ${a.partyAVaultId || 'VID-PENDING'}`, 0.35, 0.41, 0.50);
-  textLine('F1', 8.5, 52, 546, `Email: ${String(a.partyAEmail || 'Not linked').slice(0, 36)}`, 0.35, 0.41, 0.50);
+  // Two Party Cards
+  const roleA = a.type === 'work' ? 'CLIENT (PARTY A)' : 'SENDER / LENDER (PARTY A)';
+  const roleB = a.type === 'work' ? 'WORKER (PARTY B)' : 'RECEIVER / BORROWER (PARTY B)';
+  rectStroke(42, 544, 248, 68, 0.85, 0.88, 0.93, 0.8);
+  textLine('F2', 8.5, 52, 596, roleA, 0.00, 0.44, 0.73);
+  textLine('F2', 11, 52, 579, String(a.partyA || 'User A').slice(0, 34), 0.06, 0.09, 0.16);
+  textLine('F1', 9, 52, 563, `ID: ${a.partyAVaultId || '-'}`, 0.35, 0.41, 0.50);
+  textLine('F1', 8.5, 52, 550, String(a.partyAPhone ? '+91 ' + a.partyAPhone : (a.partyAEmail || '')).slice(0, 36), 0.35, 0.41, 0.50);
 
-  rectStroke(305, 536, 248, 72, 0.82, 0.85, 0.90, 0.8);
-  textLine('F2', 9, 315, 592, 'PARTY B (BORROWER / OBLIGOR)', 0.06, 0.52, 0.38);
-  textLine('F2', 11, 315, 575, String(a.partyB || 'Borrower').slice(0, 34), 0.06, 0.09, 0.16);
-  textLine('F1', 9, 315, 560, `Vault ID: ${a.partyBVaultId || 'VID-PENDING'}`, 0.35, 0.41, 0.50);
-  textLine('F1', 8.5, 315, 546, `Email: ${String(a.partyBEmail || 'Not linked').slice(0, 36)}`, 0.35, 0.41, 0.50);
+  rectStroke(305, 544, 248, 68, 0.85, 0.88, 0.93, 0.8);
+  textLine('F2', 8.5, 315, 596, roleB, 0.05, 0.55, 0.38);
+  textLine('F2', 11, 315, 579, String(a.partyB || 'User B').slice(0, 34), 0.06, 0.09, 0.16);
+  textLine('F1', 9, 315, 563, `ID: ${a.partyBVaultId || '-'}`, 0.35, 0.41, 0.50);
+  textLine('F1', 8.5, 315, 550, String(a.partyBPhone ? '+91 ' + a.partyBPhone : (a.partyBEmail || '')).slice(0, 36), 0.35, 0.41, 0.50);
 
-  // Terms & Undertaking
-  let curY = 514;
-  textLine('F2', 10, 44, curY, 'COVENANTS & PROMISSORY TERMS', 0.06, 0.09, 0.16);
+  // Payment Breakdown
+  let curY = 516;
+  textLine('F2', 10, 44, curY, 'PAYMENT BREAKDOWN & RECEIPTS', 0.06, 0.09, 0.16);
   curY -= 16;
-  const termLines = wrapTextLines(
-    a.terms || 'Borrower promises to repay the Principal Amount strictly in accordance with the agreed schedule with verified UPI/Bank UTR proof logged in Thinkable Vault.',
-    90
-  ).slice(0, 6);
-  for (const line of termLines) {
-    textLine('F1', 9.2, 44, curY, line, 0.22, 0.27, 0.35);
-    curY -= 13;
-  }
-
-  if (a.borrowerUndertaking) {
-    curY -= 6;
-    textLine('F2', 9.5, 44, curY, 'BORROWER SIGNED UNDERTAKING:', 0.06, 0.52, 0.38);
-    curY -= 13;
-    const uLines = wrapTextLines(a.borrowerUndertaking, 90).slice(0, 3);
-    for (const line of uLines) {
-      textLine('F1', 9, 44, curY, line, 0.22, 0.27, 0.35);
-      curY -= 12;
-    }
-  }
-
-  // Installment / Payment Ledger Summary
-  curY -= 10;
-  textLine('F2', 10, 44, curY, 'PAYMENT SCHEDULE & WORK MILESTONES', 0.06, 0.09, 0.16);
-  curY -= 14;
   const instList = Array.isArray(a.installments) ? a.installments : [];
-  const payList = Array.isArray(a.payments) ? a.payments : [];
-  const msList = Array.isArray(a.milestones) ? a.milestones : [];
   if (instList.length > 0) {
-    for (const inst of instList.slice(0, 5)) {
-      const st = String(inst.status || 'pending').toUpperCase();
+    for (const inst of instList.slice(0, 6)) {
+      const st = (inst.status === 'paid' || inst.status === 'VERIFIED') ? 'PAID' : String(inst.status || 'pending').toUpperCase();
       const lbl = inst.label || `Part ${inst.index || inst.month || '-'}`;
-      const row = `${lbl}: INR ${Number(inst.amount || 0).toLocaleString('en-IN')} | Due: ${inst.dueDate || '-'} | Status: ${st}${inst.utr ? ' | UTR: ' + inst.utr : ''}`;
-      textLine('F1', 8.8, 48, curY, row.slice(0, 95), 0.22, 0.27, 0.35);
-      curY -= 12;
+      const row = `${lbl}   |   INR ${Number(inst.amount || 0).toLocaleString('en-IN')}   |   Due: ${inst.dueDate || '-'}   |   ${st}${inst.utr ? '   |   UTR: ' + inst.utr : ''}`;
+      textLine('F1', 9, 48, curY, row.slice(0, 95), 0.18, 0.23, 0.32);
+      curY -= 14;
     }
   } else if (payList.length > 0) {
-    for (const pm of payList.slice(0, 5)) {
-      const row = `${pm.date || ''} | INR ${Number(pm.amount || pm.amt || 0).toLocaleString('en-IN')} | Mode: ${pm.mode || 'UPI'} | UTR: ${pm.utr || 'N/A'} | ${pm.verified || pm.status === 'VERIFIED' ? 'VERIFIED' : 'PENDING'}`;
-      textLine('F1', 8.8, 48, curY, row.slice(0, 95), 0.22, 0.27, 0.35);
-      curY -= 12;
+    for (const pm of payList.slice(0, 6)) {
+      const row = `${pm.date || ''}   |   INR ${Number(pm.amount || pm.amt || 0).toLocaleString('en-IN')}   |   UTR: ${pm.utr || 'N/A'}   |   ${pm.verified || pm.status === 'VERIFIED' ? 'CONFIRMED' : 'PENDING'}`;
+      textLine('F1', 9, 48, curY, row.slice(0, 95), 0.18, 0.23, 0.32);
+      curY -= 14;
     }
   } else {
-    textLine('F1', 9, 48, curY, 'No payments logged yet. First verified UTR payment updates this ledger.', 0.42, 0.47, 0.55);
-    curY -= 12;
+    textLine('F1', 9, 48, curY, 'No payments confirmed yet.', 0.42, 0.47, 0.55);
+    curY -= 14;
   }
 
-  if (msList.length > 0 && curY > 210) {
-    curY -= 4;
+  // Work Parts (only if work project / milestones exist)
+  const msList = Array.isArray(a.milestones) ? a.milestones : [];
+  if (msList.length > 0 && curY > 180) {
+    curY -= 10;
     const doneMs = msList.filter(m => m.status === 'done' || m.status === 'approved').length;
-    textLine('F2', 9.5, 44, curY, `WORK MILESTONES (${doneMs}/${msList.length} COMPLETED):`, 0.06, 0.09, 0.16);
-    curY -= 12;
-    for (const ms of msList.slice(0, 4)) {
-      if (curY < 165) break;
-      const row = `- ${ms.title || 'Task'} | INR ${Number(ms.amount || 0).toLocaleString('en-IN')} | ${String(ms.status || 'pending').toUpperCase()}${ms.fileName ? ' | File: ' + ms.fileName : ''}`;
-      textLine('F1', 8.5, 48, curY, row.slice(0, 95), 0.22, 0.27, 0.35);
-      curY -= 11;
+    textLine('F2', 10, 44, curY, `PROJECT PARTS & DELIVERABLES (${doneMs}/${msList.length} DONE)`, 0.06, 0.09, 0.16);
+    curY -= 15;
+    for (const ms of msList.slice(0, 6)) {
+      if (curY < 130) break;
+      const row = `${ms.title || 'Part'}   |   INR ${Number(ms.amount || 0).toLocaleString('en-IN')}   |   ${String(ms.status || 'pending').toUpperCase()}${ms.fileName ? '   |   File: ' + ms.fileName : ''}`;
+      textLine('F1', 9, 48, curY, row.slice(0, 95), 0.18, 0.23, 0.32);
+      curY -= 13;
     }
   }
 
-  const sigLabel = (s) => {
-    if (!s) return 'Pending';
-    if (typeof s === 'string') return s.slice(0, 28);
-    return (s.name || 'Signed') + (s.utc ? ' ' + String(s.utc).slice(0, 10) : '');
-  };
+  if (a.purpose && curY > 150) {
+    curY -= 10;
+    textLine('F2', 9.5, 44, curY, 'NOTES', 0.06, 0.09, 0.16);
+    curY -= 13;
+    for (const line of wrapTextLines(a.purpose, 90).slice(0, 3)) {
+      textLine('F1', 9, 44, curY, line, 0.25, 0.30, 0.38);
+      curY -= 12;
+    }
+  }
 
-  // Cryptographic Signature & Legal Seal Footer
-  rectFill(42, 74, 511, 78, 0.96, 0.97, 0.99);
-  rectStroke(42, 74, 511, 78, 0.78, 0.82, 0.89, 0.8);
-  textLine('F2', 9.5, 54, 136, 'CRYPTOGRAPHIC INTEGRITY & EXECUTION SEAL', 0.06, 0.09, 0.16);
-  textLine('F1', 8.5, 54, 121, `Party A: ${sigLabel(a.sigA)}   |   Party B: ${sigLabel(a.sigB)}`, 0.22, 0.27, 0.35);
-  textLine('F1', 8, 54, 106, `SHA-256 Digest: ${digest}`, 0.35, 0.41, 0.50);
-  textLine('F1', 8, 54, 91, 'Issued by Thinkable Vault (https://thinkable-vault.vercel.app) under Indian Contract Act 1872 & IT Act Sec 10A.', 0.35, 0.41, 0.50);
-  textLine('F1', 7.5, 44, 48, `Generated UTC: ${new Date().toISOString()}   |   Immutable Digital Copy Attached via Automated Mail Engine`, 0.45, 0.50, 0.58);
+  // Minimal Company Footer
+  rectFill(42, 56, 511, 46, 0.97, 0.98, 0.99);
+  rectStroke(42, 56, 511, 46, 0.85, 0.88, 0.93, 0.8);
+  textLine('F2', 9, 54, 86, `Thinkable Receipt Ref: ${refId}`, 0.06, 0.09, 0.16);
+  textLine('F1', 8, 54, 72, `Checksum: ${digest.slice(0, 32)}...   |   Generated: ${new Date().toISOString().slice(0, 16).replace('T', ' ')} UTC`, 0.39, 0.45, 0.55);
+  textLine('F1', 8, 54, 60, 'https://thinkable-vault.vercel.app', 0.00, 0.44, 0.73);
 
   const streamBody = ops.join('\n');
   const objects = [
@@ -1589,30 +1572,33 @@ const mailer = {
     const pdfBuf = buildAgreementPdfBuffer(deal);
     const safeId = String(deal?.id || 'DEAL').replace(/[^a-zA-Z0-9_-]/g, '');
     const attachmentName = `Thinkable-Vault-${safeId}.pdf`;
-    const subject = `[Thinkable Vault PDF] ${deal?.title || 'Project Deal'} (${deal?.id || ''})`;
+    const subject = `Receipt: ${deal?.title || 'Thinkable Payment'} (₹${Number(deal?.amount || 0).toLocaleString('en-IN')})`;
     const verifiedPaid = (deal?.payments || []).filter(p => p.status === 'VERIFIED').reduce((s, p) => s + Number(p.amt || p.amount || 0), 0);
     const remaining = Math.max(0, Number(deal?.amount || 0) - verifiedPaid);
     const bodyContent = `
-      <p style="font-size:15px;color:#1e293b;line-height:1.6">
-        Attached is your official <b>Thinkable Vault PDF Record</b> for <b>${deal?.title || 'Agreement'}</b> (<code>${deal?.id || ''}</code>).
-      </p>
-      <table style="width:100%;border-collapse:collapse;background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;margin:12px 0;font-size:13px">
-        <tr><td style="padding:8px 12px;color:#64748b">Party A</td><td style="padding:8px 12px;font-weight:700">${deal?.partyA || ''} (${deal?.partyAVaultId || ''})</td></tr>
-        <tr><td style="padding:8px 12px;color:#64748b">Party B</td><td style="padding:8px 12px;font-weight:700">${deal?.partyB || ''} (${deal?.partyBVaultId || ''})</td></tr>
-        <tr><td style="padding:8px 12px;color:#64748b">Total Value</td><td style="padding:8px 12px;font-weight:700">₹${Number(deal?.amount || 0).toLocaleString('en-IN')}</td></tr>
-        <tr><td style="padding:8px 12px;color:#64748b">Confirmed Paid / Remaining</td><td style="padding:8px 12px;font-weight:700;color:#059669">₹${verifiedPaid.toLocaleString('en-IN')} paid &middot; ₹${remaining.toLocaleString('en-IN')} left</td></tr>
-      </table>
-      <p style="font-size:13px;color:#475569">The PDF attachment <b>${attachmentName}</b> includes full milestone status, instalment receipts, and SHA-256 verification digest.</p>
+      <div class="amount-hero">
+        <div class="amount-label">${deal?.type === 'work' ? 'Project Receipt' : 'Loan / Payment Receipt'} &middot; #${deal?.id || ''}</div>
+        <div class="amount-value">₹${Number(deal?.amount || 0).toLocaleString('en-IN')}</div>
+        <div style="font-size:13px;color:${remaining <= 1 ? '#059669' : '#475569'};font-weight:700;margin-top:4px">
+          ${remaining <= 1 ? 'Paid in full' : `₹${verifiedPaid.toLocaleString('en-IN')} paid · ₹${remaining.toLocaleString('en-IN')} remaining`}
+        </div>
+      </div>
+      <div class="metrics-card">
+        <div class="metric-row"><span class="metric-label">Item</span><span class="metric-val">${deal?.title || 'Agreement'}</span></div>
+        <div class="metric-row"><span class="metric-label">${deal?.type === 'work' ? 'Client' : 'From'}</span><span class="metric-val">${deal?.partyA || ''} (${deal?.partyAVaultId || ''})</span></div>
+        <div class="metric-row"><span class="metric-label">${deal?.type === 'work' ? 'Worker' : 'To'}</span><span class="metric-val">${deal?.partyB || ''} (${deal?.partyBVaultId || ''})</span></div>
+        <div class="metric-row"><span class="metric-label">PDF Attached</span><span class="metric-val">${attachmentName}</span></div>
+      </div>
     `;
     const fullHtml = wrapEmailHtml({
-      title: 'Deal PDF Attached',
-      preheader: `${deal?.id || ''} PDF record attached.`,
-      badge: 'PDF ATTACHED',
-      badgeColor: '#0070ba',
+      title: deal?.title || 'Payment Receipt',
+      preheader: `₹${Number(deal?.amount || 0).toLocaleString('en-IN')} receipt attached.`,
+      badge: remaining <= 1 ? 'SETTLED' : 'RECEIPT ATTACHED',
+      badgeColor: remaining <= 1 ? '#059669' : '#0070ba',
       bodyContent,
-      actionUrl: config.appUrl,
-      actionText: 'Open Project in Thinkable Vault',
-      footerNote: 'Official PDF copy exported from Thinkable Vault.'
+      actionUrl: `${config.appUrl}/?deal=${encodeURIComponent(deal?.id || '')}`,
+      actionText: 'Open Receipt in Thinkable',
+      footerNote: null
     });
 
     const attachments = [{ filename: attachmentName, contentBuffer: pdfBuf, contentType: 'application/pdf' }];

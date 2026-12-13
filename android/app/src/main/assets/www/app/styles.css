@@ -292,3 +292,69 @@ input:focus, select:focus, textarea:focus {
 
 .muted { color: var(--muted); font-size: 13px; }
 .auth-wrap { max-width: 430px; margin: 36px auto; padding: 0 16px; }
+
+.chip-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  margin: 8px 0 12px;
+}
+@media (max-width: 520px) { .chip-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.chip-btn {
+  padding: 10px 8px;
+  border-radius: 12px;
+  border: 1.5px solid var(--border);
+  background: var(--surface);
+  font-weight: 800;
+  font-size: 13.5px;
+  color: var(--tx);
+  cursor: pointer;
+  text-align: center;
+}
+.chip-btn.active {
+  border-color: var(--brand);
+  background: var(--brand-soft);
+  color: var(--brand-dark);
+}
+
+.big-amt-box {
+  text-align: center;
+  padding: 16px;
+  background: var(--surface-2);
+  border-radius: 14px;
+  margin-bottom: 12px;
+}
+.big-amt-input {
+  font-size: 32px;
+  font-weight: 900;
+  text-align: center;
+  border: none;
+  background: transparent;
+  color: var(--brand-dark);
+  padding: 4px;
+}
+.big-amt-input:focus { box-shadow: none; }
+
+.sub-tabs {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  padding-bottom: 4px;
+  margin-bottom: 14px;
+}
+.sub-tab {
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--muted);
+  padding: 8px 14px;
+  border-radius: 99px;
+  font-weight: 700;
+  font-size: 13px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.sub-tab.active {
+  background: var(--brand-dark);
+  color: #fff;
+  border-color: var(--brand-dark);
+}

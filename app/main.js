@@ -95,10 +95,12 @@ function renderApp() {
   if (state.view === 'new') {
     renderNewDeal(mainEl, {
       prefillUser: state.prefillCounterparty,
+      initialType: state.prefillType || 'loan',
       showToast,
-      onCancel: () => { state.prefillCounterparty = null; state.view = 'home'; renderApp(); },
+      onCancel: () => { state.prefillCounterparty = null; state.prefillType = null; state.view = 'home'; renderApp(); },
       onCreated: (deal) => {
         state.prefillCounterparty = null;
+        state.prefillType = null;
         cacheDealsLocally([deal, ...state.deals.filter(x => x.id !== deal.id)]);
         state.selectedDealId = deal.id;
         state.view = 'detail';
@@ -134,7 +136,12 @@ function renderApp() {
   renderHome(mainEl, {
     showToast,
     onOpenDeal: (id) => { state.selectedDealId = id; state.view = 'detail'; renderApp(); },
-    onNewDealWithUser: (user) => { state.prefillCounterparty = user; state.view = 'new'; renderApp(); }
+    onNewDealWithUser: (user, dealType = 'loan') => {
+      state.prefillCounterparty = user || null;
+      state.prefillType = dealType;
+      state.view = 'new';
+      renderApp();
+    }
   });
 }
 
