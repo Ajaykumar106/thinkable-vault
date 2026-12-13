@@ -38,7 +38,7 @@ async function syncBackend() {
   const dealsRes = await apiFetch('/api/agreements');
   if (dealsRes.ok && Array.isArray(dealsRes.data)) cacheDealsLocally(dealsRes.data);
   apiFetch('/api/alerts').then(alertsRes => {
-    if (alertsRes.ok && Array.isArray(alertsRes.data.alerts)) {
+    if (alertsRes.ok && Array.isArray(alertsRes.data.alerts) && alertsRes.data.alerts.length > 0) {
       state.alerts = alertsRes.data.alerts;
       if (state.view === 'home') renderApp();
     }

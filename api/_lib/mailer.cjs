@@ -1103,7 +1103,10 @@ async function processQueue() {
 
       const fullHtml = wrapEmailHtml(templateData);
       const subject = templateData.subject;
-      const to = job.recipientEmail;
+      const to = String(job.recipientEmail || '').trim().toLowerCase();
+      if (!to || !to.includes('@') || to.endsWith('@phone.thinkable.vault')) {
+        continue;
+      }
       const name = job.recipientName || '';
       const vaultId = job.recipientVaultId || '';
 
