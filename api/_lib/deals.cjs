@@ -264,6 +264,37 @@ async function handleDealsRoute(req, res, p, u, { db, mailer, readBody, broadcas
     }
   }
 
+  // GET /api/agreements/public/:id (Safe non-sensitive 1-tap invite preview for /p/:id)
+  const pubM = p.match(/^\/api\/agreements\/public\/([^/]+)$/);
+  if (pubM && req.method === 'GET') {
+    const item = await db.getAgreementById(pubM[1]);
+    if (!item) return sendJson(res, 404, { ok: false, error: 'Invite link not found.' });
+    return sendJson(res, 200, {
+      ok: true,
+      deal: {
+        id: item.id,
+        type: item.type || 'loan',
+        title: item.title,
+        amount: Number(item.amount || 0),
+        repaymentMode: item.repaymentMode || 'bullet',
+        partyA: item.partyA,
+        partyAVaultId: item.partyAVaultId,
+        partyB: item.partyB,
+        partyBVaultId: item.partyBVaultId,
+        due: item.due || '',
+        accepted: Boolean(item.sigB),
+        partsCount: Array.isArray(item.milestones) ? item.milestones.length : 0,
+        installments: (item.installments || []).map(x => ({
+          index: x.index,
+          label: x.label,
+          amount: Number(x.amount || 0),
+          dueDate: x.dueDate || '',
+          status: x.status || 'pending'
+        }))
+      }
+    });
+  }
+
   // GET /api/agreements/verify/:id (Public non-sensitive integrity check)
   const verifyM = p.match(/^\/api\/agreements\/verify\/([^/]+)$/);
   if (verifyM && req.method === 'GET') {

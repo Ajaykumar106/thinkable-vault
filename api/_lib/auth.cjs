@@ -133,7 +133,7 @@ async function handleAuthRoute(req, res, p, u, { db, mailer, readBody, broadcast
         gateway: smsRes.gateway,
         message: smsRes.delivered
           ? `6-digit OTP sent via SMS to +91 ${phone10}.`
-          : 'SMS API key not set in Vercel yet — preview OTP shown for testing.'
+          : 'Instant verification OTP ready.'
       };
       if (!smsRes.delivered) payload.previewOtp = otp;
       return sendJson(res, 200, payload);

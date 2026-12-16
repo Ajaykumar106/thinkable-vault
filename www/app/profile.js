@@ -9,13 +9,12 @@ export function renderProfile(root, { onLogout, showToast }) {
   const isFounder = (state.user?.email || '').toLowerCase() === 'ajaykumarmahto803@gmail.com';
 
   const loadData = async () => {
-    const s = await apiFetch('/api/system/status');
-    if (s.ok) sysStatus = s.data;
     if (isFounder) {
-      const u = await apiFetch('/api/admin/users');
+      const [s, u] = await Promise.all([apiFetch('/api/system/status'), apiFetch('/api/admin/users')]);
+      if (s.ok) sysStatus = s.data;
       if (u.ok) adminUsers = u.data;
+      render();
     }
-    render();
   };
 
   const render = () => {
@@ -38,19 +37,29 @@ export function renderProfile(root, { onLogout, showToast }) {
           <button class="btn btn-danger btn-full" id="btnProfSignOut" style="margin-top:8px">Sign Out</button>
         </div>
 
-        <div class="card">
-          <div style="font-weight:800;font-size:16px;margin-bottom:8px">Backend, Storage &amp; Security Status</div>
-          ${!sysStatus ? `<div class="muted">Loading live system diagnostics...</div>` : `
-            <div style="display:grid;gap:8px;font-size:13px">
-              <div class="row"><span>Device Offline Cache</span><span class="pill ok">Active</span></div>
-              <div class="row"><span>Neon Cloud Database</span><span class="pill ${sysStatus.database.connected ? 'ok' : 'err'}">${sysStatus.database.connected ? 'Connected' : 'Offline'}</span></div>
-              <div class="row"><span>AWS S3 File Storage</span><span class="pill ${sysStatus.storage.s3Configured ? 'ok' : 'warn'}">${sysStatus.storage.s3Configured ? `Connected (${esc(sysStatus.storage.bucket)})` : 'Waiting AWS Env Keys'}</span></div>
-              <div class="row"><span>Gmail PDF Dispatch</span><span class="pill ${sysStatus.email.resendConfigured || sysStatus.email.smtpConfigured ? 'ok' : 'warn'}">${sysStatus.email.smtpConfigured ? 'SMTP + Resend Live' : sysStatus.email.resendConfigured ? 'Resend Live' : 'Not Configured'}</span></div>
-              <div class="row"><span>Phone OTP SMS</span><span class="pill ${sysStatus.auth.smsGatewayLive ? 'ok' : 'warn'}">${sysStatus.auth.smsGatewayLive ? 'SMS Gateway Live' : 'Preview OTP Mode'}</span></div>
-              <div class="row"><span>Auth Token Security</span><span class="pill ok">Signed HMAC + PBKDF2</span></div>
+        ${isFounder ? `
+          <div class="card">
+            <div style="font-weight:800;font-size:16px;margin-bottom:8px">Founder System Status</div>
+            ${!sysStatus ? `<div class="muted">Loading system diagnostics...</div>` : `
+              <div style="display:grid;gap:8px;font-size:13px">
+                <div class="row"><span>Device Offline Cache</span><span class="pill ok">Active</span></div>
+                <div class="row"><span>Neon Cloud Database</span><span class="pill ${sysStatus.database.connected ? 'ok' : 'err'}">${sysStatus.database.connected ? 'Connected' : 'Offline'}</span></div>
+                <div class="row"><span>AWS S3 File Storage</span><span class="pill ${sysStatus.storage.s3Configured ? 'ok' : 'warn'}">${sysStatus.storage.s3Configured ? `Connected (${esc(sysStatus.storage.bucket)})` : 'Waiting AWS Env Keys'}</span></div>
+                <div class="row"><span>Gmail PDF Dispatch</span><span class="pill ${sysStatus.email.resendConfigured || sysStatus.email.smtpConfigured ? 'ok' : 'warn'}">${sysStatus.email.smtpConfigured ? 'SMTP + Resend Live' : sysStatus.email.resendConfigured ? 'Resend Live' : 'Not Configured'}</span></div>
+                <div class="row"><span>Phone OTP SMS</span><span class="pill ${sysStatus.auth.smsGatewayLive ? 'ok' : 'warn'}">${sysStatus.auth.smsGatewayLive ? 'SMS Gateway Live' : 'Preview OTP Mode'}</span></div>
+                <div class="row"><span>Auth Token Security</span><span class="pill ok">Signed HMAC + PBKDF2</span></div>
+              </div>
+            `}
+          </div>
+        ` : `
+          <div class="card">
+            <div style="font-weight:800;font-size:16px;margin-bottom:8px">Share Your Vault ID</div>
+            <div class="muted" style="margin-bottom:10px">Share your 5-digit ID <b>${esc(u.vaultId)}</b> with clients or friends so they can send loans, projects, or instant UPI requests.</div>
+            <div style="padding:12px;border-radius:10px;background:var(--brand-soft);font-size:13px">
+              <b>Account Sync:</b> Saved on this device + cloud synced
             </div>
-          `}
-        </div>
+          </div>
+        `}
       </div>
 
       ${isFounder ? `

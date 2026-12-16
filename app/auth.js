@@ -88,7 +88,7 @@ export function renderAuth(root, { onAuthenticated, showToast }) {
         root.querySelector('#otpNewFields').style.display = r.data.isNewUser ? 'block' : 'none';
         const prev = root.querySelector('#otpPreview');
         if (r.data.previewOtp) {
-          prev.innerHTML = `<b>Preview OTP:</b> <code>${esc(r.data.previewOtp)}</code> <span style="font-size:11.5px">(Add FAST2SMS_API_KEY in Vercel for carrier SMS)</span>`;
+          prev.innerHTML = `<b>Quick Verification OTP:</b> <code>${esc(r.data.previewOtp)}</code>`;
           prev.style.display = 'block';
         }
       };

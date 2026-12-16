@@ -2,6 +2,7 @@
  * Thinkable — Separate Clean Loan View (mPokket/Pocketly) & Tabbed Project Workspace (Parts / Payments / Chat / Receipt)
  */
 import { state, apiFetch, esc, money, fd, calcDealTotals, isUserPartyA } from './api.js';
+import { renderQrSvg } from './qr.js';
 
 export function renderDealDetail(root, dealId, { onBack, onDealUpdated, showToast }) {
   let deal = (state.deals || []).find(d => d.id === dealId) || null;
@@ -72,16 +73,29 @@ export function renderDealDetail(root, dealId, { onBack, onDealUpdated, showToas
                     ${!isPaid && !isSub && payerIsCurrentUser ? `<button class="btn btn-primary btn-sm btn-open-pay" data-idx="${inst.index}">Pay ${money(inst.amount)}</button>` : ''}
                   </div>
                 </div>
-                ${activePayIdx === Number(inst.index) ? `
-                  <div style="margin-top:10px;padding-top:10px;border-top:1px dashed var(--border);display:grid;gap:8px">
-                    ${receiverUpi ? `<div class="muted">UPI ID: <b>${esc(receiverUpi)}</b> <a class="btn btn-sm" href="upi://pay?pa=${encodeURIComponent(receiverUpi)}&am=${inst.amount}&cu=INR&tn=${encodeURIComponent(deal.id)}" target="_blank">Pay via UPI App</a></div>` : ''}
+                ${activePayIdx === Number(inst.index) ? (() => {
+                  const upiUri = receiverUpi ? `upi://pay?pa=${encodeURIComponent(receiverUpi)}&pn=${encodeURIComponent(isWork ? deal.partyB : deal.partyA)}&am=${inst.amount}&cu=INR&tn=${encodeURIComponent(deal.id)}` : '';
+                  const qrMarkup = upiUri ? renderQrSvg(upiUri, 148) : '';
+                  return `
+                  <div style="margin-top:10px;padding-top:10px;border-top:1px dashed var(--border);display:grid;gap:10px">
+                    ${receiverUpi ? `
+                      <div style="display:flex;gap:14px;align-items:center;flex-wrap:wrap">
+                        ${qrMarkup}
+                        <div style="flex:1;min-width:170px">
+                          <div style="font-weight:700;font-size:13px">Scan &amp; Pay ${money(inst.amount)}</div>
+                          <div class="muted" style="margin:3px 0 8px">UPI: <b>${esc(receiverUpi)}</b></div>
+                          <a class="btn btn-sm" href="${upiUri}" target="_blank">Open UPI App</a>
+                        </div>
+                      </div>
+                    ` : `<div class="muted">Receiver has not saved a UPI ID in Profile yet — enter UTR after paying directly.</div>`}
                     <div style="display:flex;gap:8px;flex-wrap:wrap">
                       <input id="inPayUtr" placeholder="UPI UTR / Reference No." style="flex:1;min-width:170px">
                       <input id="inPayAmt" type="number" value="${inst.amount}" style="width:110px">
                       <button class="btn btn-ok btn-sm" id="btnSubmitPay">Confirm Paid</button>
                     </div>
                   </div>
-                ` : ''}
+                `;
+                })() : ''}
               </div>
             `;
           }).join('')}
@@ -170,6 +184,7 @@ export function renderDealDetail(root, dealId, { onBack, onDealUpdated, showToas
           <input id="inEmailPdfTo" value="${esc(emailTarget)}" placeholder="Gmail address..." style="width:auto;min-width:190px;padding:7px 10px;font-size:13px">
           <button class="btn btn-primary btn-sm" id="btnEmailPdf">Send Receipt PDF to Gmail</button>
           <button class="btn btn-sm" id="btnShareWa" style="color:#047857;border-color:#a7f3d0">WhatsApp Summary</button>
+          <button class="btn btn-sm" id="btnCopyPublicLink">Copy 1-Tap Link</button>
         </div>
         ${emailStatusMsg ? `<div class="alert ${emailStatusMsg.startsWith('Error') ? 'err' : 'ok'}" style="margin-top:10px;margin-bottom:0">${esc(emailStatusMsg)}</div>` : ''}
       </div>
@@ -363,9 +378,15 @@ export function renderDealDetail(root, dealId, { onBack, onDealUpdated, showToas
     });
 
     root.querySelector('#btnShareWa')?.addEventListener('click', () => {
-      const link = `${location.origin}/?deal=${encodeURIComponent(deal.id)}`;
-      const msg = `*Thinkable #${deal.id}* (${deal.title})\nAmount: ${money(total)} | Paid: ${money(verifiedPaid)} | Left: ${money(left)}\nOpen: ${link}`;
+      const link = `${location.origin}/p/${encodeURIComponent(deal.id)}`;
+      const msg = `*Thinkable #${deal.id}* (${deal.title})\nAmount: ${money(total)} | Paid: ${money(verifiedPaid)} | Left: ${money(left)}\nAccept / View in 10 sec: ${link}`;
       window.open(`https://wa.me/?text=${encodeURIComponent(msg)}`, '_blank', 'noopener');
+    });
+
+    root.querySelector('#btnCopyPublicLink')?.addEventListener('click', async () => {
+      const link = `${location.origin}/p/${encodeURIComponent(deal.id)}`;
+      try { await navigator.clipboard.writeText(link); showToast('1-Tap invite link copied!'); }
+      catch { showToast(link); }
     });
 
     root.querySelector('#btnSubmitFb')?.addEventListener('click', async () => {

@@ -47,6 +47,7 @@ const SESS_FILE = path.join(DATA_DIR, 'sessions.json');
 const LOG_FILE  = path.join(DATA_DIR, 'activity.json');
 const CONTACTS_FILE = path.join(DATA_DIR, 'contacts.json');
 const EMAIL_FILE = path.join(DATA_DIR, 'emails.json');
+const MONEY_FILE = path.join(DATA_DIR, 'money_entries.json');
 
 try {
   if (!fs.existsSync(DATA_DIR)) fs.mkdirSync(DATA_DIR, { recursive: true });
@@ -205,6 +206,21 @@ const db = {
     const test = await queryNeon('SELECT count(*) FROM users;');
     if (test !== null) {
       isCloudConnected = true;
+      await queryNeon(`
+        CREATE TABLE IF NOT EXISTS money_entries (
+          id TEXT PRIMARY KEY,
+          user_id TEXT NOT NULL,
+          kind TEXT NOT NULL DEFAULT 'expense',
+          category TEXT NOT NULL DEFAULT 'Other',
+          color TEXT NOT NULL DEFAULT '#64748b',
+          amount NUMERIC NOT NULL DEFAULT 0,
+          goal_name TEXT DEFAULT '',
+          target_amount NUMERIC DEFAULT 0,
+          note TEXT DEFAULT '',
+          entry_date TEXT NOT NULL,
+          created_at_ms BIGINT NOT NULL
+        );
+      `);
       console.log('✓ Connected to Neon Serverless PostgreSQL (Singapore Region - AWS ap-southeast-1)');
     } else {
       isCloudConnected = false;
@@ -723,6 +739,65 @@ const db = {
       return local.filter(e => (e.recipientEmail || '').toLowerCase() === clean).slice(0, limit);
     }
     return local.slice(0, limit);
+  },
+
+  /* ── Daily Expenses & Savings Operations ── */
+  async getMoneyEntries(userId) {
+    if (isCloudConnected) {
+      const rows = await queryNeon(`SELECT * FROM money_entries WHERE user_id = ${escapeSql(userId)} ORDER BY created_at_ms DESC LIMIT 500;`);
+      if (rows) {
+        return rows.map(r => ({
+          id: r.id,
+          userId: r.user_id,
+          kind: r.kind || 'expense',
+          category: r.category || 'Other',
+          color: r.color || '#64748b',
+          amount: Number(r.amount) || 0,
+          goalName: r.goal_name || '',
+          targetAmount: Number(r.target_amount) || 0,
+          note: r.note || '',
+          date: r.entry_date || '',
+          createdAt: Number(r.created_at_ms) || Date.now()
+        }));
+      }
+    }
+    return loadLocal(MONEY_FILE, []).filter(e => e.userId === userId);
+  },
+
+  async saveMoneyEntry(entry) {
+    const local = loadLocal(MONEY_FILE, []);
+    local.unshift(entry);
+    saveLocal(MONEY_FILE, local.slice(0, 1000));
+
+    if (isCloudConnected) {
+      await queryNeon(`
+        INSERT INTO money_entries (
+          id, user_id, kind, category, color, amount, goal_name, target_amount, note, entry_date, created_at_ms
+        ) VALUES (
+          ${escapeSql(entry.id)},
+          ${escapeSql(entry.userId)},
+          ${escapeSql(entry.kind)},
+          ${escapeSql(entry.category)},
+          ${escapeSql(entry.color)},
+          ${escapeSql(entry.amount)},
+          ${escapeSql(entry.goalName || '')},
+          ${escapeSql(entry.targetAmount || 0)},
+          ${escapeSql(entry.note || '')},
+          ${escapeSql(entry.date)},
+          ${escapeSql(entry.createdAt)}
+        ) ON CONFLICT (id) DO NOTHING;
+      `);
+    }
+    return entry;
+  },
+
+  async deleteMoneyEntry(userId, entryId) {
+    const local = loadLocal(MONEY_FILE, []);
+    saveLocal(MONEY_FILE, local.filter(e => !(e.userId === userId && e.id === entryId)));
+    if (isCloudConnected) {
+      await queryNeon(`DELETE FROM money_entries WHERE user_id = ${escapeSql(userId)} AND id = ${escapeSql(entryId)};`);
+    }
+    return true;
   }
 };
 

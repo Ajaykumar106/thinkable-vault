@@ -1,5 +1,5 @@
 /**
- * Thinkable Vault — Modular App Entry & Router
+ * Thinkable — Modular App Entry & Router (Activity | Money | Public /p/ Invite | Profile)
  */
 import { state, apiFetch, saveSession, cacheDealsLocally, esc } from './api.js';
 import { renderAuth } from './auth.js';
@@ -7,6 +7,8 @@ import { renderHome } from './home.js';
 import { renderNewDeal } from './new-deal.js';
 import { renderDealDetail } from './deal-detail.js';
 import { renderProfile } from './profile.js';
+import { renderMoney } from './money.js';
+import { renderPublicPreview } from './public-preview.js';
 
 const headerEl = document.getElementById('appHeader');
 const mainEl = document.getElementById('appMain');
@@ -25,6 +27,12 @@ function showToast(msg) {
   el.style.display = 'block';
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => { el.style.display = 'none'; }, 3400);
+}
+
+function getDeepLinkedDealId() {
+  const pm = location.pathname.match(/^\/p\/([^/]+)$/);
+  if (pm) return decodeURIComponent(pm[1]);
+  return new URLSearchParams(location.search).get('deal') || '';
 }
 
 async function syncBackend() {
@@ -55,18 +63,20 @@ function renderChrome() {
   headerEl.innerHTML = `
     <div class="brand" id="navLogo">
       <img src="/icons/favicon.png" alt="Logo">
-      <span>Thinkable Vault</span>
+      <span>Thinkable</span>
       <span class="vid-pill">${esc(state.user.vaultId)}</span>
     </div>
     <div class="header-actions desktop-only">
       <button class="nav-btn ${state.view === 'home' ? 'active' : ''}" data-nav="home">Activity</button>
-      <button class="nav-btn ${state.view === 'new' ? 'active' : ''}" data-nav="new">+ Send / Project</button>
+      <button class="nav-btn ${state.view === 'money' ? 'active' : ''}" data-nav="money">Money &amp; Savings</button>
+      <button class="nav-btn ${state.view === 'new' ? 'active' : ''}" data-nav="new">+ New</button>
       <button class="nav-btn ${state.view === 'profile' ? 'active' : ''}" data-nav="profile">${esc(state.user.fullName.split(' ')[0])}</button>
     </div>
   `;
   mobileNavEl.innerHTML = `
     <button class="${state.view === 'home' ? 'active' : ''}" data-nav="home">Activity</button>
-    <button class="${state.view === 'new' ? 'active' : ''}" data-nav="new">+ New Deal</button>
+    <button class="${state.view === 'money' ? 'active' : ''}" data-nav="money">Money</button>
+    <button class="${state.view === 'new' ? 'active' : ''}" data-nav="new">+ New</button>
     <button class="${state.view === 'profile' ? 'active' : ''}" data-nav="profile">Profile</button>
   `;
 
@@ -76,19 +86,42 @@ function renderChrome() {
   document.getElementById('navLogo')?.addEventListener('click', () => { state.view = 'home'; renderApp(); });
 }
 
+let forceStandardLogin = false;
+
 function renderApp() {
   renderChrome();
+  const deepId = getDeepLinkedDealId();
   if (!state.user) {
+    if (deepId && !forceStandardLogin) {
+      renderPublicPreview(mainEl, deepId, {
+        showToast,
+        onSignInClick: () => { forceStandardLogin = true; renderApp(); },
+        onAuthenticated: async (dealId) => {
+          await syncBackend();
+          state.selectedDealId = dealId;
+          state.view = 'detail';
+          renderApp();
+        }
+      });
+      return;
+    }
+
     renderAuth(mainEl, {
       showToast,
       onAuthenticated: async () => {
+        forceStandardLogin = false;
         await syncBackend();
-        const urlDeal = new URLSearchParams(location.search).get('deal');
+        const urlDeal = getDeepLinkedDealId();
         if (urlDeal) { state.selectedDealId = urlDeal; state.view = 'detail'; }
         else state.view = 'home';
         renderApp();
       }
     });
+    return;
+  }
+
+  if (state.view === 'money') {
+    renderMoney(mainEl, { showToast });
     return;
   }
 
@@ -146,9 +179,9 @@ function renderApp() {
 }
 
 (async () => {
-  const urlDeal = new URLSearchParams(location.search).get('deal');
+  const urlDeal = getDeepLinkedDealId();
   if (state.token) {
-    renderApp(); // instant cached render on device
+    renderApp();
     await syncBackend();
     if (urlDeal && state.user) { state.selectedDealId = urlDeal; state.view = 'detail'; }
   }

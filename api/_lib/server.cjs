@@ -30,6 +30,7 @@ mailer.setDatabase(db);
 const sec = require('./security.cjs');
 const { handleAuthRoute, resolveUser, sendJson } = require('./auth.cjs');
 const { handleDealsRoute } = require('./deals.cjs');
+const { handleMoneyRoute } = require('./money.cjs');
 
 const ROOT_DIR = fs.existsSync(path.join(__dirname, 'index.html')) ? __dirname : path.join(__dirname, '..', '..');
 const PORT = process.env.PORT || 3000;
@@ -108,7 +109,7 @@ const requestHandler = async (req, res) => {
     if (req.method === 'OPTIONS') { res.writeHead(204); return res.end(); }
 
     // ── Static Frontend Files ──
-    if (p === '/' || p === '/index.html') {
+    if (p === '/' || p === '/index.html' || p.startsWith('/p/')) {
       const file = path.join(ROOT_DIR, 'index.html');
       if (fs.existsSync(file)) {
         res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
@@ -196,6 +197,7 @@ const requestHandler = async (req, res) => {
     // ── Modular Route Dispatch ──
     const ctx = { db, mailer, readBody, broadcast, getIp };
     if (await handleAuthRoute(req, res, p, u, ctx) !== false) return;
+    if (await handleMoneyRoute(req, res, p, u, ctx) !== false) return;
     if (await handleDealsRoute(req, res, p, u, ctx) !== false) return;
 
     return sendJson(res, 404, { ok: false, error: 'Endpoint not found' });
